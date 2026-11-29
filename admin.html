@@ -4931,7 +4931,7 @@ window.AshSlots = (function () {
       var amount = el('div', 'fin-balance-amount', money(available));
       box.append(badge, amount);
       if (d.cents > available) {
-        box.append(el('div', 'pay-muted', money(d.cents - available) + ' more is still clearing with Stripe (a few days on a new charge) -- it will show up here once it's ready.'));
+        box.append(el('div', 'pay-muted', money(d.cents - available) + ' more is still clearing with Stripe (a few days on a new charge) -- it will show up here once it\'s ready.'));
       }
       card.append(box);
       if (ready) {
