@@ -296,12 +296,19 @@ $('pp-seat-plus').addEventListener('click', () => setJoinSeats(joinSeats + 1));
 const CHARGE_DELAY_MS = 60 * 60 * 1000;
 const afterHour = (d) => new Date(d.getTime() + CHARGE_DELAY_MS);
 
+// dmName comes from a Game Master's own profile name, which already can't contain a tag today --
+// but this HTML is built as a raw string, not real DOM nodes, so it gets escaped here too rather
+// than trusting that a completely different file keeps sanitizing it forever.
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
 function billingHtml(next) {
   const nc = afterHour(next);
   return '<strong>You will be charged $' + tot() + ' USD on ' + fmtDay(nc) + ' at ' + fmtTime(nc) + '.</strong>' +
     (seatCount() > 1 ? '<span>That is ' + seatCount() + ' seats at $' + TEST_GAME.price + ' each.</span>' : '') +
     '<span>Then again every ' + weekdayName(nc) + ' at ' + fmtTime(nc) + ', one hour after each session starts.</span>' +
-    '<span>Billing begins once ' + dmName + ' starts the game (it needs enough players). If it has not started by then, you are not charged.</span>' +
+    '<span>Billing begins once ' + escapeHtml(dmName) + ' starts the game (it needs enough players). If it has not started by then, you are not charged.</span>' +
     '<span>Skip a week and you are not charged for it. Leave any time and billing stops.</span>';
 }
 
@@ -405,7 +412,7 @@ function renderGame() {
   const card = real && serverState.card && serverState.card.last4 ? ' Card on file: ' + (serverState.card.brand || 'card') + ' ending ' + serverState.card.last4 + '.' : '';
   const notStarted = real && serverState.running === false;
   $('pp-billing-active').innerHTML = '<strong>' + (notStarted
-    ? "You won't be charged until " + dmName + " starts the game."
+    ? "You won't be charged until " + escapeHtml(dmName) + " starts the game."
     : chargeDate
       ? 'You will be charged $' + tot() + ' USD on ' + fmtDay(chargeDate) + ' at ' + fmtTime(chargeDate) + '.'
       : 'No charges are scheduled right now.') + '</strong>' +
@@ -423,7 +430,7 @@ function renderGame() {
     li.className = 'pp-session' + (skipped ? ' skipped' : '');
     const info = document.createElement('div');
     info.innerHTML = '<span class="pp-session-when">' + fmtDay(d) + ' · ' + fmtTime(d) + '</span>' +
-      '<span class="pp-session-note">' + (skipped ? (row.by === 'admin' ? "Skipped by " + dmName + ". You won't be charged this week." : "Skipped. You won't be charged this week.") : 'You are playing' + (seatCount() > 1 ? ' with ' + seatCount() + ' seats' : '') + '. $' + tot() + ' USD will be charged.') + '</span>';
+      '<span class="pp-session-note">' + (skipped ? (row.by === 'admin' ? "Skipped by " + escapeHtml(dmName) + ". You won't be charged this week." : "Skipped. You won't be charged this week.") : 'You are playing' + (seatCount() > 1 ? ' with ' + seatCount() + ' seats' : '') + '. $' + tot() + ' USD will be charged.') + '</span>';
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'btn btn-ghost btn-small';
