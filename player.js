@@ -979,7 +979,7 @@ async function finishJoin(configId, run, setupIntentId) {
   try {
     let status = null;
     for (let i = 0; i < 10 && !status; i++) {
-      const r = await api('complete', { configId, setupIntentId, consent: true, adult: true, name: profile.name, token: profile.token, tz: TZ });
+      const r = await api('complete', { configId, setupIntentId, consent: true, adult: true, name: profile.name, token: profile.token, seats: joinSeats, tz: TZ });
       if (r._status === 202) { await new Promise((ok) => setTimeout(ok, 1500)); continue; }
       status = r;
     }
