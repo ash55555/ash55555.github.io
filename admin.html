@@ -4922,17 +4922,25 @@ window.AshSlots = (function () {
     callPay('balance').then(function (d) {
       var min = d.minimumCents || 2500;
       var available = d.availableCents || 0;
+      var clearing = (d.cents || 0) - available;
       var ready = available >= min;
       var box = el('div', 'gmf-balance');
       var badge = el('span', 'pay-badge ' + (ready ? 'bad' : 'warn'), ready ? 'READY TO WITHDRAW' : 'BUILDING UP');
-      // The two numbers only ever differ when some of it is still clearing with Stripe (a few
-      // days on a brand-new charge) -- showing both, instead of only the bigger "owed" total,
-      // is what actually fixes a withdraw failing on money that LOOKED available but wasn't.
-      var amount = el('div', 'fin-balance-amount', money(available));
-      box.append(badge, amount);
-      if (d.cents > available) {
-        box.append(el('div', 'pay-muted', money(d.cents - available) + ' more is still clearing with Stripe (a few days on a new charge) -- it will show up here once it\'s ready.'));
-      }
+      box.append(badge);
+      // Two clearly labeled tiles instead of one big number -- "ready" and "clearing" need to
+      // both be visible at a glance, not one headline number plus a buried sentence.
+      var tiles = el('div', 'fs-tiles');
+      tiles.style.marginTop = '.6em';
+      tiles.style.marginBottom = '0';
+      var readyTile = el('div', 'fs-tile');
+      readyTile.style.setProperty('--c', '#7fd99a');
+      readyTile.append(el('div', 'fs-tile-label', 'Ready to withdraw'), el('div', 'fs-tile-value', money(available)));
+      var clearTile = el('div', 'fs-tile');
+      clearTile.style.setProperty('--c', '#ffcf6b');
+      clearTile.append(el('div', 'fs-tile-label', 'Still clearing'), el('div', 'fs-tile-value', money(clearing)));
+      if (clearing > 0) clearTile.append(el('div', 'fs-tile-sub', 'usually ready in a few days'));
+      tiles.append(readyTile, clearTile);
+      box.append(tiles);
       card.append(box);
       if (ready) {
         var btns = el('div', 'gmf-btns');
