@@ -742,31 +742,6 @@
 /* ===== Players and payments: sessions, session buttons, player actions ===== */
 .pay-sub-row { display: flex; align-items: center; justify-content: space-between; gap: 1em; flex-wrap: wrap; margin: 1.4em 0 .8em; }
 .pay-sub-row .pay-sub { margin: 0; }
-.pay-sess-btns { display: flex; gap: .7em; flex-wrap: wrap; }
-
-/* the two session buttons: big, easy to hit */
-.pay-sess-btns .pay-mini { display: inline-flex; align-items: center; justify-content: center; gap: .5em; min-height: 48px; padding: .7em 1.5em; font-size: 1rem; font-weight: 800; letter-spacing: .01em; border-radius: 999px; border: 1px solid rgba(255,255,255,.28); background: linear-gradient(145deg, rgba(255,255,255,.14), rgba(255,255,255,.05)); color: #fff; box-shadow: inset 0 1.5px 0 rgba(255,255,255,.3), 0 10px 26px rgba(8,3,24,.35); transition: transform .15s, box-shadow .15s, border-color .15s; }
-.pay-sess-btns .pay-mini:hover { transform: translateY(-2px); border-color: rgba(255,255,255,.55); box-shadow: inset 0 1.5px 0 rgba(255,255,255,.4), 0 14px 32px rgba(8,3,24,.45); }
-.pay-sess-btns .pay-mini:first-child { background: linear-gradient(180deg, #ffd479, #f2b84f); color: #231503; border-color: transparent; box-shadow: 0 10px 28px rgba(242,184,79,.4), inset 0 1.5px 0 rgba(255,255,255,.55); }
-.pay-sess-btns .pay-mini:first-child:hover { box-shadow: 0 14px 36px rgba(242,184,79,.55), inset 0 1.5px 0 rgba(255,255,255,.6); }
-.pay-sess-btns .pay-mini.on { outline: 2px solid rgba(255,255,255,.7); outline-offset: 2px; }
-
-/* the form that opens under them */
-.pay-sess-card { position: relative; margin: 0 0 1.4em; padding: 1.4em 1.5em 1.3em; border-radius: 24px; border: 1px solid rgba(255,255,255,.22); background: linear-gradient(145deg, rgba(255,255,255,.12), rgba(20,12,44,.55)); backdrop-filter: blur(16px) saturate(160%); box-shadow: 0 22px 50px rgba(8,3,24,.45), inset 0 1.5px 0 rgba(255,255,255,.25); display: grid; gap: 1em; justify-items: start; overflow: hidden; }
-.pay-sess-card::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 4px; background: linear-gradient(90deg, #ffd479, #ff9db0, #9b8cff); }
-.pay-sess-lead { margin: 0; font-size: 1.05rem; font-weight: 800; }
-.pay-sess-row { display: flex; gap: 1.1em; flex-wrap: wrap; }
-.pay-sess-field { display: flex; flex-direction: column; gap: .4em; font-size: .72rem; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); }
-.pay-sess-field input { font: inherit; font-size: 1.05rem; font-weight: 700; min-height: 48px; padding: .6em 1em; border-radius: 14px; border: 1px solid rgba(255,255,255,.28); background: rgba(0,0,0,.3); color: #fff; text-transform: none; letter-spacing: 0; color-scheme: dark; }
-.pay-sess-field input:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px rgba(242,184,79,.25); }
-.pay-sess-who { display: grid; gap: .5em; padding: .9em 1.1em; border-radius: 16px; background: rgba(0,0,0,.22); border: 1px solid rgba(255,255,255,.14); width: 100%; box-sizing: border-box; }
-.pay-sess-title { font-weight: 800; font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); }
-.pay-sess-check { display: flex; align-items: center; gap: .65em; font-size: 1rem; font-weight: 700; padding: .25em 0; cursor: pointer; }
-.pay-sess-check input { width: 20px; height: 20px; accent-color: #f2b84f; }
-.pay-sess-preview { margin: 0; padding: .8em 1.1em; border-radius: 14px; background: rgba(242,184,79,.14); border: 1px solid rgba(242,184,79,.5); font-weight: 800; }
-.pay-sess-card .pay-mini { min-height: 48px; padding: .7em 1.6em; font-size: 1rem; font-weight: 800; border-radius: 999px; border: 1px solid rgba(255,255,255,.28); background: rgba(255,255,255,.08); color: #fff; }
-.pay-sess-card .pay-mini:not(:last-child) { background: linear-gradient(180deg, #ffd479, #f2b84f); color: #231503; border-color: transparent; box-shadow: 0 10px 26px rgba(242,184,79,.4); }
-.pay-sess-card .pay-mini:hover { transform: translateY(-2px); }
 
 /* the list of sessions on the right */
 .rb-session { grid-template-columns: 1fr auto auto; align-items: center; gap: .3em .6em; padding: .8em 1em; border-radius: 16px; transition: transform .15s, border-color .15s, background .15s; }
@@ -2107,7 +2082,7 @@ window.AshSlots = (function () {
 <script>
 (function () {
   var URL_BASE = 'https://ash-tabletop-announcements.ash-tabletop.workers.dev/pay/';
-  var BOX = "<h2>🎲 Players &amp; payments: <span class='pay-title'></span></h2>\n<p class='note'>Everyone who joined online with a saved card. Start the game to begin billing, skip a session for a player, refund a charge, or remove someone. Skipped sessions are never charged.</p>\n<div class='pay-badges'></div>\n<div class='pay-price'></div>\n<div class='pay-gamebar'></div>\n<p class='slot-status pay-status'></p>\n<div class='pay-sub-row'><h3 class='pay-sub'>Upcoming sessions</h3><span class='pay-sess-btns'></span></div><div class='pay-sess-form' hidden></div>\n<div class='pay-upcoming'></div>\n<h3 class='pay-sub'>Recent charges</h3>\n<div class='pay-scroll'><table class='pay-table pay-past'></table></div>";
+  var BOX = "<h2>🎲 Players &amp; payments: <span class='pay-title'></span></h2>\n<p class='note'>Everyone who joined online with a saved card. Start the game to begin billing, skip a session for a player, refund a charge, or remove someone. Skipped sessions are never charged.</p>\n<div class='pay-badges'></div>\n<div class='pay-price'></div>\n<div class='pay-gamebar'></div>\n<p class='slot-status pay-status'></p>\n<h3 class='pay-sub'>Upcoming sessions</h3>\n<div class='pay-upcoming'></div>\n<h3 class='pay-sub'>Recent charges</h3>\n<div class='pay-scroll'><table class='pay-table pay-past'></table></div>";
 
   // Lets a clicked notification ("Mark joined the-vampiric-dynasty") jump straight
   // to that game's box here, even if the games list is still loading when it's called.
@@ -2789,103 +2764,10 @@ window.AshSlots = (function () {
       host.append(board);
     }
 
-    // ---- sessions outside the weekly schedule: one session at any time, or a weekly run of up to 50
-    var sessOpen = null;
-    function pad2(n) { return n < 10 ? '0' + n : String(n); }
-    function dateValue(d) { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
-    function timeValue(d) { return pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
-    function longWhen(d) { return d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }) + ' at ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); }
-    function fromInputs(dv, tv) { if (!dv || !tv) return null; var p = dv.split('-'), t = tv.split(':'); var d = new Date(+p[0], +p[1] - 1, +p[2], +t[0], +t[1], 0, 0); return isNaN(d.getTime()) ? null : d; }
-
-    function renderSessionTools(data) {
-      var btns = root.querySelector('.pay-sess-btns');
-      var box = root.querySelector('.pay-sess-form');
-      btns.innerHTML = '';
-      box.innerHTML = '';
-      var maxBulk = data.maxBulk || 50;
-      var base = data.weeklyNext ? new Date(data.weeklyNext) : new Date(Date.now() + 86400000);
-      var weeklySet = {};
-      (data.weekly || []).forEach(function (t) { weeklySet[new Date(t).getTime()] = 1; });
-      var one = el('button', 'pay-mini' + (sessOpen === 'one' ? ' on' : ''), '+ Session');
-      one.type = 'button';
-      var many = el('button', 'pay-mini' + (sessOpen === 'many' ? ' on' : ''), 'Add multiple sessions');
-      many.type = 'button';
-      one.addEventListener('click', function () { sessOpen = sessOpen === 'one' ? null : 'one'; renderSessionTools(data); });
-      many.addEventListener('click', function () { sessOpen = sessOpen === 'many' ? null : 'many'; renderSessionTools(data); });
-      btns.append(one, many);
-      box.hidden = !sessOpen;
-      if (!sessOpen) return;
-
-      var players = data.players.filter(function (p) { return p.status === 'active'; });
-      var card = el('div', 'pay-sess-card');
-      var msg = el('p', 'slot-status');
-      function field(label, inp) { var w = el('label', 'pay-sess-field', label); w.appendChild(inp); return w; }
-      function input(type, value) { var i = document.createElement('input'); i.type = type; i.value = value; return i; }
-      function fail(text) { msg.textContent = text; msg.className = 'slot-status error'; return Promise.reject(new Error(text)); }
-      var dateIn = input('date', dateValue(base)), timeIn = input('time', timeValue(base));
-      var row = el('div', 'pay-sess-row');
-      if (sessOpen === 'one') {
-        card.append(el('p', 'pay-sess-lead', 'The next session is ' + longWhen(base) + '. Keep it, or change the date and time for a different one.'));
-        row.append(field('Date', dateIn), field('Time', timeIn));
-        card.append(row);
-        var checks = [];
-        if (players.length) {
-          var who = el('div', 'pay-sess-who');
-          who.append(el('div', 'pay-sess-title', 'Who plays this session'));
-          players.forEach(function (p) {
-            var lab = el('label', 'pay-sess-check');
-            var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = true;
-            lab.append(cb, document.createTextNode(' ' + (p.name || p.email)));
-            checks.push({ cb: cb, uid: p.uid });
-            who.append(lab);
-          });
-          who.append(el('p', 'pay-muted', 'Anyone you untick is skipped for this session quietly: no email and no charge.'));
-          card.append(who);
-        }
-        card.append(el('p', 'pay-muted', 'Players who play get an email, and are billed one hour after it starts if billing is on for this game.'));
-        card.append(msg);
-        card.append(button('Add this session', function () {
-          var d = fromInputs(dateIn.value, timeIn.value);
-          msg.textContent = '';
-          if (!d || d.getTime() < Date.now() + 10 * 60000) return fail('Pick a date and time at least 10 minutes from now.');
-          var only = null;
-          if (checks.some(function (c) { return !c.cb.checked; })) only = checks.filter(function (c) { return c.cb.checked; }).map(function (c) { return c.uid; });
-          return call('admin/session-add', { ts: d.toISOString(), only: only }).then(function (r) { sessOpen = null; return r; });
-        }));
-      } else {
-        var countIn = input('number', '10');
-        countIn.min = '1'; countIn.max = String(maxBulk); countIn.step = '1';
-        card.append(el('p', 'pay-sess-lead', 'Add a run of weekly sessions at the same time, one every week. Pick the first one and how many.'));
-        row.append(field('First session date', dateIn), field('Time', timeIn), field('How many (1 to ' + maxBulk + ')', countIn));
-        card.append(row);
-        var preview = el('p', 'pay-sess-preview');
-        var refresh = function () {
-          var d = fromInputs(dateIn.value, timeIn.value), n = parseInt(countIn.value, 10);
-          if (!d || !(n >= 1)) { preview.textContent = ''; return; }
-          if (n > maxBulk) n = maxBulk;
-          var last = new Date(d.getTime() + (n - 1) * 7 * 86400000);
-          var dup = 0;
-          for (var i = 0; i < n; i++) if (weeklySet[d.getTime() + i * 7 * 86400000]) dup++;
-          preview.textContent = n + (n === 1 ? ' session' : ' sessions') + ': ' + longWhen(d) + (n > 1 ? ' until ' + longWhen(last) : '') + '.' + (dup ? ' ' + dup + ' of these are already in the weekly schedule and will be left out.' : '');
-        };
-        [dateIn, timeIn, countIn].forEach(function (i) { i.addEventListener('input', refresh); });
-        refresh();
-        card.append(preview, el('p', 'pay-muted', 'Everyone in the game gets one email listing the sessions. You can skip any of them for a player afterwards, or remove an extra session that has not been billed yet.'));
-        card.append(msg);
-        card.append(button('Add these sessions', function () {
-          var d = fromInputs(dateIn.value, timeIn.value), n = parseInt(countIn.value, 10);
-          msg.textContent = '';
-          if (!d || d.getTime() < Date.now() + 10 * 60000) return fail('Pick a first session at least 10 minutes from now.');
-          if (!(n >= 1 && n <= maxBulk)) return fail('Choose between 1 and ' + maxBulk + ' sessions.');
-          return call('admin/session-bulk', { ts: d.toISOString(), count: n }).then(function (r) { sessOpen = null; return r; });
-        }));
-      }
-      var cancel = el('button', 'pay-mini', 'Cancel');
-      cancel.type = 'button';
-      cancel.addEventListener('click', function () { sessOpen = null; renderSessionTools(data); });
-      card.append(cancel);
-      box.append(card);
-    }
+    // Extra, ad-hoc billable sessions beyond a game's normal weekly slot used to be addable here.
+    // Removed: a GM should never be able to bill players for sessions beyond their one regular
+    // slot. Existing extra sessions already on the books still show below and can still be
+    // taken off (see renderBoard's "Remove" control) as long as nobody's been charged for them yet.
 
     // ---- the price of THIS game (one price for the whole group), plus the dialog to change it
     // How a price is worked out, most specific first: the player's own price, then this group's price,
@@ -3084,7 +2966,6 @@ window.AshSlots = (function () {
       bar.append(stateText, explain, goBtn);
 
       renderBoard(data);
-      renderSessionTools(data);
 
       var past = root.querySelector('.pay-past');
       past.innerHTML = '';
