@@ -5040,15 +5040,22 @@ window.AshSlots = (function () {
   function loadBalance() {
     callPay('balance').then(function (d) {
       var min = d.minimumCents || 2500;
-      var ready = d.cents >= min;
+      var available = d.availableCents || 0;
+      var ready = available >= min;
       var box = el('div', 'gmf-balance');
       var badge = el('span', 'pay-badge ' + (ready ? 'bad' : 'warn'), ready ? 'READY TO WITHDRAW' : 'BUILDING UP');
-      var amount = el('div', 'fin-balance-amount', money(d.cents));
+      // The two numbers only ever differ when some of it is still clearing with Stripe (a few
+      // days on a brand-new charge) -- showing both, instead of only the bigger "owed" total,
+      // is what actually fixes a withdraw failing on money that LOOKED available but wasn't.
+      var amount = el('div', 'fin-balance-amount', money(available));
       box.append(badge, amount);
+      if (d.cents > available) {
+        box.append(el('div', 'pay-muted', money(d.cents - available) + ' more is still clearing with Stripe (a few days on a new charge) -- it will show up here once it's ready.'));
+      }
       card.append(box);
       if (ready) {
         var btns = el('div', 'gmf-btns');
-        var btn = el('button', 'btn btn-primary', 'Withdraw ' + money(d.cents)); btn.type = 'button';
+        var btn = el('button', 'btn btn-primary', 'Withdraw ' + money(available)); btn.type = 'button';
         btn.addEventListener('click', function () {
           btn.disabled = true; status.textContent = 'Sending...'; status.className = 'slot-status';
           callPay('withdraw').then(function () {
