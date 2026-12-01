@@ -643,100 +643,9 @@
   .cc-cadence-strip { font-size: .84rem; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
   .cc-cadence-strip b { color: var(--gold); font-weight: 800; }
 </style>
-<style id="admin-glass">
-  /* ===== DM side: liquid glass (admin page only) ===== */
-  :root {
-    --gold: #6ee7f7;                       /* the cyan accent replaces yellow everywhere in the admin */
-    --mix: linear-gradient(135deg, #8f6bff 0%, #33c8ff 52%, #ff6fb0 100%);
-    --g-fill: linear-gradient(135deg, rgba(160,140,255,.16) 0%, rgba(20,12,44,.42) 55%, rgba(110,150,255,.12) 100%);
-    --g-soft: linear-gradient(160deg, rgba(150,130,255,.1), rgba(14,9,32,.45));
-    --g-line: rgba(255,255,255,.16);
-    --g-edge: 1px solid rgba(255,255,255,.16);
-    --g-shine: inset 0 1.5px 0 rgba(255,255,255,.26), inset 0 -1px 0 rgba(255,255,255,.05), 0 14px 34px rgba(8,3,24,.35);
-    --g-blur: blur(22px) saturate(190%);
-    --border: rgba(255,255,255,.14);
-  }
-  body { background: #0b0716 !important; }
-  .ag-orbs { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
-  .ag-orbs i { position: absolute; border-radius: 50%; filter: blur(90px); opacity: .42; animation: agorb 26s ease-in-out infinite alternate; }
-  .ag-orbs i:nth-child(1) { width: 56vw; height: 56vw; left: -14vw; top: -16vw; background: radial-gradient(circle, #7b4dff, transparent 68%); }
-  .ag-orbs i:nth-child(2) { width: 48vw; height: 48vw; right: -12vw; top: 4vh; background: radial-gradient(circle, #1fb8ff, transparent 68%); animation-duration: 31s; animation-delay: -7s; }
-  .ag-orbs i:nth-child(3) { width: 46vw; height: 46vw; left: 20vw; bottom: -22vw; background: radial-gradient(circle, #ff5fa8, transparent 68%); animation-duration: 28s; animation-delay: -12s; }
-  .ag-orbs i:nth-child(4) { width: 34vw; height: 34vw; right: 6vw; bottom: 4vh; background: radial-gradient(circle, #33d6c8, transparent 70%); opacity: .25; animation-duration: 34s; animation-delay: -4s; }
-  @keyframes agorb { from { transform: translate3d(0,0,0) scale(1); } to { transform: translate3d(6vw, 5vh, 0) scale(1.18); } }
-  .wrap { position: relative; z-index: 1; }
-  @media (prefers-reduced-motion: reduce) { .ag-orbs i { animation: none; } }
+<!-- The old cyan glass theme that lived here was fully superseded by admin-flat.css (loaded
+     at the end of <body>) and by the gold glass layer that now sits right after it. -->
 
-  /* big glass surfaces */
-  .top-bar, .pay-box, .plan-box, .announce-box, .note-box, .cc-editor, .cc-card, .camp-details, #login-screen {
-    background: var(--g-fill); border: var(--g-edge); box-shadow: var(--g-shine);
-    -webkit-backdrop-filter: var(--g-blur); backdrop-filter: var(--g-blur);
-  }
-  .pay-box, .plan-box, .announce-box, .note-box, .cc-editor { border-radius: 24px; }
-  .top-bar { border-radius: 999px; padding: .7em 1.3em; margin-bottom: 1.6em; }
-  #login-screen { border-radius: 28px; }
-  /* glass inside glass: no second blur, just a soft tint */
-  .pay-box .pay-box, .pay-details .pay-box, .plan-box .pay-box, .cc-editor .pay-box { background: transparent; border: 0; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; }
-  .pay-details { background: var(--g-soft); border: var(--g-edge); box-shadow: none; }
-  .camp-details { background: var(--g-fill); border-radius: 22px; box-shadow: var(--g-shine); }
-  .camp-details:hover, .camp-details[open] { border-color: rgba(110,231,247,.5); }
-  .camp-groups .pay-details:hover { border-color: rgba(110,231,247,.55); background: rgba(110,231,247,.07); }
-  .pay-gamebar, .rb-row, .rb-sessions, .rva-row, .plan-detail, .note-item, .fs-chart, .fs-tile, .rb-session, .pay-mini, .pay-badge, .cc-banner-btn, .pay-gamebar.running {
-    background: var(--g-soft); border: 1px solid var(--g-line);
-  }
-  .pay-gamebar.running { border-color: rgba(127,217,154,.55); }
-  .pay-badge.warn { color: #ffcf6b; border-color: rgba(255,207,107,.5); }
-  .camp-pill.warn { color: #ffcf6b; border-color: rgba(255,207,107,.5); }
-  .note-item.unread { border-color: rgba(110,231,247,.55); }
-  .note-item.has-game:hover { border-color: rgba(110,231,247,.4); }
-  .rb-session:hover { border-color: rgba(110,231,247,.5); }
-  .rb-session.selected { border-color: var(--gold); background: rgba(110,231,247,.1); }
-  .rva-tags span { background: rgba(110,231,247,.1); border-color: rgba(110,231,247,.35); }
-  .fs-tip { border-color: rgba(110,231,247,.5); }
-  .slot-open-link { border-color: rgba(110,231,247,.5); }
-  .pay-pill, .slot-badge { box-shadow: none; }
-  .slot-badge { background: var(--mix); color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,.35); }
-  .camp-groups .pay-details > summary.slot-sum.paused::before { background: #ffcf6b; }
-  .slot-open-link:hover { background: var(--mix); color: #fff; border-color: transparent; }
-  .camp-details > summary.camp-sum::after { color: #fff; background-color: rgba(14,9,32,.55); border-color: rgba(255,255,255,.4); background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%236ee7f7' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
-  .camp-details > .add-slot > summary { border-color: rgba(110,231,247,.5); background: rgba(110,231,247,.06); }
-  .camp-details > .add-slot > summary::before { background: var(--mix); color: #fff; }
-  .camp-details > .add-slot > summary:hover, .camp-details > .add-slot[open] > summary { background: rgba(110,231,247,.14); border-color: var(--gold); }
-  .cc-new-card:hover { border-color: var(--gold); color: var(--gold); }
-  .pay-details.pay-highlight { outline-color: var(--gold); }
-
-  /* inputs */
-  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea {
-    background: rgba(10,6,24,.5) !important; border: 1px solid rgba(255,255,255,.18) !important; color: var(--text); border-radius: 12px;
-  }
-  input:focus, select:focus, textarea:focus { outline: none; border-color: var(--gold) !important; }
-
-  /* buttons */
-  .btn { border-radius: 999px; border: 1px solid rgba(255,255,255,.22); box-shadow: inset 0 1.5px 0 rgba(255,255,255,.25); }
-  .btn-primary, .pay-go { background: var(--mix) !important; color: #fff !important; border: 1px solid rgba(255,255,255,.28); text-shadow: 0 1px 4px rgba(0,0,0,.35); box-shadow: inset 0 1.5px 0 rgba(255,255,255,.3); border-radius: 999px; }
-  .btn-ghost, .pay-go.stop { background: var(--g-soft) !important; color: var(--text) !important; border: 1px solid var(--g-line); text-shadow: none; box-shadow: inset 0 1px 0 rgba(255,255,255,.18); }
-  .btn-danger { background: rgba(224,85,111,.18); border-radius: 999px; }
-  .pay-mini { border-radius: 999px; }
-  .pay-mini:hover, .btn-ghost:hover { border-color: var(--gold); }
-  .top-bar .btn, .top-bar-actions .btn { padding: .5em 1.1em; }
-
-  /* the side menu */
-  .me-rail-btn { background: var(--g-soft); border: 1px solid var(--g-line); border-radius: 18px; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: inset 0 1px 0 rgba(255,255,255,.14); }
-  .me-rail-btn:hover { color: var(--text); border-color: rgba(110,231,247,.45); background: var(--g-soft); }
-  .me-rail-btn.active { color: #fff; border: 1px solid rgba(255,255,255,.3); background: linear-gradient(135deg, rgba(143,107,255,.6), rgba(51,200,255,.42), rgba(255,111,176,.5)); box-shadow: inset 0 1.5px 0 rgba(255,255,255,.3); }
-
-  /* finance, charts, tables */
-  .fs-range.on { background: var(--mix); color: #fff; box-shadow: none; }
-  .fs-ranges { background: rgba(14,9,32,.45); border-color: var(--g-line); }
-  .pay-table th, .pay-table td { border-bottom-color: rgba(255,255,255,.1); }
-  .note-kind.skipped_player, .note-kind.review, .note-kind.new_account, .note-kind.left { background: rgba(110,231,247,.16); color: var(--gold); }
-
-  /* the calendar sits straight on the page glass now */
-  /* on a game own page the campaign banner row stays hidden */
-  .game-focus .focus-camp > summary.camp-sum { display: none !important; }
-  .me-panel .cal-stage { background: transparent; border: 0; padding: 0; overflow: visible; border-radius: 0; }
-  .cal-orbs { display: none; }
-</style>
 <link rel="stylesheet" href="gm-profile.css?v=20261008a">
 <link rel="stylesheet" href="messages.css?v=20261126b">
 <style id='admin-sessions'>
@@ -2681,38 +2590,48 @@ window.AshSlots = (function () {
 
       right.append(el('div', 'rb-title', 'Sessions'));
       if (window.AshRole && window.AshRole.isAdmin) {
-        var addExtra = document.createElement('details');
-        addExtra.className = 'add-slot';
-        var addSummary = document.createElement('summary');
-        addSummary.textContent = '+ Extra session';
-        addExtra.appendChild(addSummary);
+        var addExtra = el('button', 'xsess-trigger');
+        addExtra.type = 'button';
+        addExtra.setAttribute('aria-expanded', 'false');
+        addExtra.innerHTML = "<span class='xsess-plus'>+</span><span class='xsess-label'>Extra session</span><span class='xsess-hint'>1h min.</span>";
+
+        var addWrap = el('div', 'xsess-form-wrap');
+        var addInner = el('div', 'xsess-form-inner');
+        var addForm = el('div', 'xsess-form');
         var addField = document.createElement('div');
         addField.className = 'field';
-        addField.style.marginTop = '.6em';
         addField.innerHTML = "<label>When (at least 1 hour from now)</label><input type='datetime-local'>";
-        addExtra.appendChild(addField);
-        var addActions = el('div', 'slot-actions');
-        var addStatus = el('span', 'slot-status');
-        var addBtn = el('button', 'btn btn-primary', 'Add session');
+        var addRow = el('div', 'xsess-form-row');
+        var addStatus = el('span', 'xsess-msg');
+        var addBtn = el('button', 'xsess-add-btn', 'Add session');
         addBtn.type = 'button';
-        addActions.append(addStatus, addBtn);
-        addExtra.appendChild(addActions);
+        addRow.append(addBtn, addStatus);
+        addForm.append(addField, addRow);
+        addInner.append(addForm);
+        addWrap.append(addInner);
+
+        addExtra.addEventListener('click', function () {
+          var open = addWrap.classList.toggle('open');
+          addExtra.setAttribute('aria-expanded', open ? 'true' : 'false');
+          addStatus.textContent = ''; addStatus.className = 'xsess-msg';
+          if (open) setTimeout(function () { addField.querySelector('input').focus(); }, 320);
+        });
         addBtn.addEventListener('click', function () {
           var val = addField.querySelector('input').value;
-          if (!val) { addStatus.textContent = 'Pick a date and time first.'; addStatus.className = 'slot-status error'; return; }
+          if (!val) { addStatus.textContent = 'Pick a date and time first.'; addStatus.className = 'xsess-msg error'; return; }
           var chosen = new Date(val);
-          if (isNaN(chosen.getTime())) { addStatus.textContent = 'That date is not valid.'; addStatus.className = 'slot-status error'; return; }
-          if (chosen.getTime() < Date.now() + 60 * 60 * 1000) { addStatus.textContent = 'Needs to be at least an hour from now.'; addStatus.className = 'slot-status error'; return; }
+          if (isNaN(chosen.getTime())) { addStatus.textContent = 'That date is not valid.'; addStatus.className = 'xsess-msg error'; return; }
+          if (chosen.getTime() < Date.now() + 60 * 60 * 1000) { addStatus.textContent = 'Needs to be at least an hour from now.'; addStatus.className = 'xsess-msg error'; return; }
           addBtn.disabled = true;
-          addStatus.textContent = 'Adding...'; addStatus.className = 'slot-status';
+          addStatus.textContent = 'Adding…'; addStatus.className = 'xsess-msg';
           call('admin/session-add', { ts: chosen.toISOString() }).then(function () {
             addStatus.textContent = ''; addBtn.disabled = false;
             load();
           }).catch(function (err) {
-            addStatus.textContent = err.message; addStatus.className = 'slot-status error'; addBtn.disabled = false;
+            addStatus.textContent = err.message; addStatus.className = 'xsess-msg error'; addBtn.disabled = false;
           });
         });
-        right.append(addExtra);
+        right.append(addExtra, addWrap);
       }
       data.sessions.forEach(function (sts) {
         var item = el('button', 'rb-session' + (sts === ts ? ' selected' : ''));
@@ -5610,5 +5529,138 @@ window.AshSlots = (function () {
 })();
 </script>
 <link rel="stylesheet" href="admin-flat.css?v=20261028a">
+<style id="admin-glass-gold">
+/* ===== Liquid glass, with Ash's own gold instead of the old cyan experiment =====
+   Loaded after admin-flat.css on purpose: every fix admin-flat.css made (the badge
+   counter, the two-part side menu, the phone-width fixes, focus outlines) stays --
+   this only brings back blur, translucency and the gradient surfaces on top of it. */
+:root {
+  --gg-fill: linear-gradient(135deg, rgba(242,184,79,.14) 0%, rgba(20,12,44,.5) 55%, rgba(155,109,255,.14) 100%);
+  --gg-soft: linear-gradient(160deg, rgba(242,184,79,.09), rgba(14,9,32,.5));
+  --gg-line: rgba(255,255,255,.16);
+  --gg-edge: 1px solid rgba(255,255,255,.16);
+  --gg-shine: inset 0 1.5px 0 rgba(255,255,255,.24), inset 0 -1px 0 rgba(255,255,255,.05), 0 14px 34px rgba(8,3,24,.35);
+  --gg-blur: blur(22px) saturate(180%);
+  --gg-mix: linear-gradient(135deg, #9b6dff 0%, #f2b84f 55%, #ff8fb3 100%);
+}
+
+body { background: #110a1c !important; }
+.ag-orbs, .gm-orbs, .cal-orbs { display: block !important; position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.ag-orbs i, .gm-orbs i, .cal-orbs i { position: absolute; border-radius: 50%; filter: blur(90px); opacity: .42; animation: agorbgold 26s ease-in-out infinite alternate; }
+.ag-orbs i:nth-child(1) { width: 56vw; height: 56vw; left: -14vw; top: -16vw; background: radial-gradient(circle, #9b6dff, transparent 68%); }
+.ag-orbs i:nth-child(2) { width: 48vw; height: 48vw; right: -12vw; top: 4vh; background: radial-gradient(circle, #f2b84f, transparent 68%); animation-duration: 31s; animation-delay: -7s; }
+.ag-orbs i:nth-child(3) { width: 46vw; height: 46vw; left: 20vw; bottom: -22vw; background: radial-gradient(circle, #ff6fb0, transparent 68%); animation-duration: 28s; animation-delay: -12s; }
+.ag-orbs i:nth-child(4) { width: 34vw; height: 34vw; right: 6vw; bottom: 4vh; background: radial-gradient(circle, #ffb347, transparent 70%); opacity: .22; animation-duration: 34s; animation-delay: -4s; }
+@keyframes agorbgold { from { transform: translate3d(0,0,0) scale(1); } to { transform: translate3d(6vw, 5vh, 0) scale(1.18); } }
+.wrap { position: relative; z-index: 1; }
+
+/* big glass surfaces */
+.top-bar, .pay-box, .plan-box, .announce-box, .note-box, .cc-editor, .cc-type-picker, .campaign-block, .cc-card, .camp-details, #login-screen {
+  background: var(--gg-fill) !important; border: var(--gg-edge) !important; box-shadow: var(--gg-shine) !important;
+  -webkit-backdrop-filter: var(--gg-blur) !important; backdrop-filter: var(--gg-blur) !important;
+}
+.pay-box .pay-box, .pay-details .pay-box, .plan-box .pay-box, .cc-editor .pay-box { background: transparent !important; border: 0 !important; box-shadow: none !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+.pay-details, .camp-groups .pay-details { background: var(--gg-soft) !important; border: var(--gg-edge) !important; }
+.camp-details:hover, .camp-details[open] { border-color: rgba(242,184,79,.5) !important; }
+.camp-groups .pay-details:hover { border-color: rgba(242,184,79,.5) !important; background: rgba(242,184,79,.07) !important; }
+
+/* small cards, rows and chips */
+.pay-gamebar, .rb-row, .rb-sessions, .rva-row, .plan-detail, .note-item, .fs-chart, .fs-tile, .pay-badge,
+.gmf-card, .ag-row, .slot-row, .gm-q, .gp, .pc-tile, .pc-charge, .rb-session, .pay-mini, .cc-banner-btn, .cc-highlight, .cc-type-card, .cc-seg, .cc-tag-pill, .cc-datechip, .pay-sess-card, .pay-sess-who {
+  background: var(--gg-soft) !important; border: 1px solid var(--gg-line) !important; box-shadow: none !important;
+  -webkit-backdrop-filter: blur(12px) !important; backdrop-filter: blur(12px) !important;
+}
+.pay-gamebar.running { border-color: rgba(127,217,154,.55) !important; }
+.rb-session:hover, .note-item.has-game:hover, .camp-groups .pay-details:hover { border-color: rgba(242,184,79,.5) !important; }
+.rb-session.selected { border-color: var(--gold) !important; background: rgba(242,184,79,.12) !important; }
+.note-item.unread { border-color: rgba(242,184,79,.55) !important; }
+.slot-badge { background: var(--gg-mix) !important; color: #fff !important; text-shadow: 0 1px 4px rgba(0,0,0,.35); box-shadow: none !important; }
+.slot-open-link:hover { background: var(--gg-mix) !important; color: #fff !important; border-color: transparent !important; }
+.camp-details > .add-slot > summary, .add-trigger { border-color: rgba(242,184,79,.5) !important; background: rgba(242,184,79,.07) !important; -webkit-backdrop-filter: blur(12px) !important; backdrop-filter: blur(12px) !important; }
+.camp-details > .add-slot > summary::before { background: var(--gg-mix) !important; color: #fff !important; }
+.camp-details > .add-slot > summary:hover, .camp-details > .add-slot[open] > summary { background: rgba(242,184,79,.14) !important; border-color: var(--gold) !important; }
+
+/* inputs */
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]), select, textarea {
+  background: rgba(10,6,24,.45) !important; border: 1px solid rgba(255,255,255,.18) !important;
+}
+
+/* buttons */
+.btn-primary, .pay-go { background: var(--gg-mix) !important; color: #fff !important; border: 1px solid rgba(255,255,255,.28) !important; text-shadow: 0 1px 4px rgba(0,0,0,.35); box-shadow: inset 0 1.5px 0 rgba(255,255,255,.3) !important; }
+.btn-ghost, .pay-go.stop, .pay-mini, .rb-actions .pay-mini, .pc-btn, .gm-pill, .pm-chip, .pm-step {
+  background: var(--gg-soft) !important; border: 1px solid var(--gg-line) !important; box-shadow: none !important;
+  -webkit-backdrop-filter: blur(10px) !important; backdrop-filter: blur(10px) !important;
+}
+.pay-mini:hover, .btn-ghost:hover { border-color: var(--gold) !important; }
+.pay-sess-btns .pay-mini:first-child, .pay-sess-card .pay-mini:not(:last-child), .pc-btn.primary { background: var(--gg-mix) !important; color: #fff !important; border-color: rgba(255,255,255,.28) !important; }
+
+/* the side menu */
+.me-rail { background: transparent !important; border: 0 !important; padding: 0 !important; }
+.me-rail-btn {
+  background: var(--gg-soft) !important; border: 1px solid var(--gg-line) !important; box-shadow: inset 0 1px 0 rgba(255,255,255,.14) !important;
+  -webkit-backdrop-filter: blur(14px) !important; backdrop-filter: blur(14px) !important;
+}
+.me-rail-btn:hover { background: var(--gg-soft) !important; border-color: rgba(242,184,79,.4) !important; }
+.me-rail-btn.active {
+  color: #fff !important; border: 1px solid rgba(255,255,255,.3) !important; box-shadow: inset 0 1.5px 0 rgba(255,255,255,.3) !important;
+  background: linear-gradient(135deg, rgba(155,109,255,.6), rgba(242,184,79,.5), rgba(255,111,176,.5)) !important;
+}
+.me-rail-btn.active svg { color: #fff !important; }
+
+/* finance, charts, calendar, the player drawer */
+.fs-range.on { background: var(--gg-mix) !important; color: #fff !important; }
+.fs-ranges { background: rgba(14,9,32,.4) !important; border-color: var(--gg-line) !important; }
+.pc, .gm-card, .gm-modal-box, .rb-menu, .pm { background: var(--gg-fill) !important; border: var(--gg-edge) !important; box-shadow: var(--gg-shine) !important; -webkit-backdrop-filter: var(--gg-blur) !important; backdrop-filter: var(--gg-blur) !important; }
+.cal-stage { --gl-fill: rgba(242,184,79,.08); --gl-edge: 1px solid rgba(255,255,255,.16); --gl-shine: inset 0 1.5px 0 rgba(255,255,255,.2); --gl-blur: blur(18px); --mix: var(--gg-mix); }
+.cal-glass, .cal-next, .cal-col, .cal-cell, .cal-box, .cal-seg, .cal-nav, .cal-today {
+  background: var(--gg-soft) !important; border: 1px solid var(--gg-line) !important; box-shadow: none !important;
+  -webkit-backdrop-filter: blur(12px) !important; backdrop-filter: blur(12px) !important;
+}
+
+@media (prefers-reduced-motion: reduce) { .ag-orbs i { animation: none !important; } }
+
+/* ---- the one-time extra session: liquid glass to match ---- */
+.xsess-trigger {
+  width: 100%; display: flex; align-items: center; gap: .6em; padding: .68em .9em; border-radius: 13px;
+  border: 1px dashed var(--gg-line); background: var(--gg-soft); color: var(--gold);
+  font: inherit; font-weight: 700; font-size: .85rem; cursor: pointer; position: relative; overflow: hidden;
+  margin-bottom: .7em; transition: background .18s ease, border-color .18s ease, transform .12s ease;
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+}
+.xsess-trigger::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.16) 48%, transparent 66%);
+  transform: translateX(-120%); transition: transform .6s ease;
+}
+.xsess-trigger:hover { border-color: var(--gold); }
+.xsess-trigger:hover::after { transform: translateX(120%); }
+.xsess-trigger:active { transform: scale(.985); }
+.xsess-trigger .xsess-plus { width: 21px; height: 21px; border-radius: 50%; flex: none; background: var(--gold); color: #241407; display: grid; place-items: center; font-size: .95rem; font-weight: 800; transition: transform .25s cubic-bezier(.34,1.56,.64,1); }
+.xsess-trigger[aria-expanded="true"] .xsess-plus { transform: rotate(45deg); }
+.xsess-trigger .xsess-label { flex: 1; text-align: left; }
+.xsess-trigger .xsess-hint { font-weight: 600; color: var(--text-muted); font-size: .74rem; }
+
+.xsess-form-wrap { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .32s cubic-bezier(.4,0,.2,1); margin-bottom: .8em; }
+.xsess-form-wrap.open { grid-template-rows: 1fr; }
+.xsess-form-inner { overflow: hidden; }
+.xsess-form { padding: 1em 1.05em; border-radius: 13px; background: var(--gg-soft); border: 1px solid var(--gg-line); margin-top: .1em; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.xsess-form-row { display: flex; align-items: center; gap: .8em; margin-top: .85em; flex-wrap: wrap; }
+.xsess-add-btn {
+  font: inherit; font-weight: 800; font-size: .86rem; color: #241407;
+  background: linear-gradient(155deg, #ffd988, var(--gold)); border: none; border-radius: 10px; padding: .58em 1.15em; cursor: pointer;
+  box-shadow: 0 10px 20px -10px rgba(242,184,79,.65), inset 0 1px 0 rgba(255,255,255,.5);
+  transition: transform .12s ease, box-shadow .2s ease;
+}
+.xsess-add-btn:hover { box-shadow: 0 13px 24px -10px rgba(242,184,79,.8), inset 0 1px 0 rgba(255,255,255,.5); transform: translateY(-1px); }
+.xsess-add-btn:active { transform: translateY(0) scale(.98); }
+.xsess-add-btn:disabled { opacity: .6; cursor: default; transform: none; }
+.xsess-msg { font-size: .8rem; font-weight: 700; flex: 1; min-width: 0; }
+.xsess-msg.error { color: var(--danger); }
+.xsess-msg.ok { color: var(--success); }
+
+.rb-extra { background: linear-gradient(180deg, #ffd479, #f2b84f) !important; color: #241407 !important; }
+.rb-extra-x { color: #ffb3c1 !important; border: 1px solid rgba(255,107,129,.5) !important; background: rgba(255,107,129,.12) !important; }
+.rb-extra-x:hover { background: rgba(255,107,129,.28) !important; }
+</style>
 </body>
 </html>
