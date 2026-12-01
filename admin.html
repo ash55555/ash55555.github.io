@@ -382,6 +382,7 @@
   .field input[type="text"],
   .field input[type="number"],
   .field input[type="time"],
+  .field input[type="datetime-local"],
   .field select,
   .field textarea {
     width: 100%;
@@ -2679,6 +2680,40 @@ window.AshSlots = (function () {
       var right = el('div', 'rb-sessions');
 
       right.append(el('div', 'rb-title', 'Sessions'));
+      if (window.AshRole && window.AshRole.isAdmin) {
+        var addExtra = document.createElement('details');
+        addExtra.className = 'add-slot';
+        var addSummary = document.createElement('summary');
+        addSummary.textContent = '+ Extra session';
+        addExtra.appendChild(addSummary);
+        var addField = document.createElement('div');
+        addField.className = 'field';
+        addField.style.marginTop = '.6em';
+        addField.innerHTML = "<label>When (at least 1 hour from now)</label><input type='datetime-local'>";
+        addExtra.appendChild(addField);
+        var addActions = el('div', 'slot-actions');
+        var addStatus = el('span', 'slot-status');
+        var addBtn = el('button', 'btn btn-primary', 'Add session');
+        addBtn.type = 'button';
+        addActions.append(addStatus, addBtn);
+        addExtra.appendChild(addActions);
+        addBtn.addEventListener('click', function () {
+          var val = addField.querySelector('input').value;
+          if (!val) { addStatus.textContent = 'Pick a date and time first.'; addStatus.className = 'slot-status error'; return; }
+          var chosen = new Date(val);
+          if (isNaN(chosen.getTime())) { addStatus.textContent = 'That date is not valid.'; addStatus.className = 'slot-status error'; return; }
+          if (chosen.getTime() < Date.now() + 60 * 60 * 1000) { addStatus.textContent = 'Needs to be at least an hour from now.'; addStatus.className = 'slot-status error'; return; }
+          addBtn.disabled = true;
+          addStatus.textContent = 'Adding...'; addStatus.className = 'slot-status';
+          call('admin/session-add', { ts: chosen.toISOString() }).then(function () {
+            addStatus.textContent = ''; addBtn.disabled = false;
+            load();
+          }).catch(function (err) {
+            addStatus.textContent = err.message; addStatus.className = 'slot-status error'; addBtn.disabled = false;
+          });
+        });
+        right.append(addExtra);
+      }
       data.sessions.forEach(function (sts) {
         var item = el('button', 'rb-session' + (sts === ts ? ' selected' : ''));
         item.type = 'button';
