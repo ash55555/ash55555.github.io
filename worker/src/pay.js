@@ -39,7 +39,7 @@ const CHARGE_DELAY_MS = HOUR_MS; // a session is charged this long after it star
 const SAME_SESSION_MS = 4 * DAY_MS;
 const SESSIONS_SHOWN = 8;
 // The admin routes another Game Master may use (always limited to their own games and money).
-const GM_ADMIN_ACTIONS = new Set(['admin/session-add', 'admin/session-bulk', 'admin/session-remove', 'admin/games', 'admin/stats', 'admin/charges', 'admin/roster', 'admin/skip', 'admin/refund', 'admin/retry', 'admin/remove', 'admin/player-price', 'admin/player-seats', 'admin/game-price', 'admin/game-price-cancel', 'admin/start', 'admin/stop']);
+const GM_ADMIN_ACTIONS = new Set(['admin/session-remove', 'admin/games', 'admin/stats', 'admin/charges', 'admin/roster', 'admin/skip', 'admin/refund', 'admin/retry', 'admin/remove', 'admin/player-price', 'admin/player-seats', 'admin/game-price', 'admin/game-price-cancel', 'admin/start', 'admin/stop']);
 
 // Every game slot on the site is a bookable game. The schedule, seat limit and
 // paused/running state come from the same Firebase list the admin page edits, so
@@ -197,12 +197,13 @@ export function cfg(env) {
   };
 }
 
-export async function whop(env, path, init = {}) {
+export async function whop(env, path, init = {}, idemKey) {
   const c = cfg(env);
-  const res = await fetch(c.api + path, {
-    ...init,
-    headers: { Authorization: `Bearer ${c.key}`, 'Content-Type': 'application/json' },
-  });
+  const headers = { Authorization: `Bearer ${c.key}`, 'Content-Type': 'application/json' };
+  // So a retried or doubled-up request (a flaky network, a timer re-run) can never create a
+  // second real charge for the same thing -- Whop itself refuses to run the same key twice.
+  if (idemKey) headers['Idempotency-Key'] = idemKey;
+  const res = await fetch(c.api + path, { ...init, headers });
   const data = await res.json().catch(() => ({}));
   return { ok: res.ok, status: res.status, data };
 }
@@ -512,7 +513,6 @@ export async function handlePay(request, env, corsHeaders, origin, action, sendE
       case 'admin/game-price': return await adminGamePrice(ctx);
       case 'admin/game-price-cancel': return await adminGamePriceCancel(ctx);
       case 'admin/session-add': return await adminSessionAdd(ctx);
-      case 'admin/session-bulk': return await adminSessionBulk(ctx);
       case 'admin/session-remove': return await adminSessionRemove(ctx);
       case 'admin/start': return await adminGameRunning(ctx, true);
       case 'admin/stop': return await adminGameRunning(ctx, false);
@@ -568,6 +568,19 @@ async function getPlayer(ctx, uid = ctx.user.sub) {
   return ctx.env.DB.prepare('SELECT * FROM players WHERE mode=? AND game=? AND uid=?').bind(ctx.mode, ctx.gameKey, uid).first();
 }
 
+// A handful of card-setup attempts an hour is plenty for one real person booking a real table --
+// same cap tip.js and pbp.js already put on their own identical Whop/Stripe object creation, so a
+// script can't spin up unlimited Customers/SetupIntents/checkout_configurations against the
+// platform's shared API keys. Logs the attempt either way nobody needs to read this table back.
+const SETUP_ATTEMPTS_MAX = 10;
+async function allowSetupAttempt(env, uid) {
+  const recent = await env.DB.prepare('SELECT COUNT(*) AS n FROM setup_attempts WHERE uid=? AND created_at > ?')
+    .bind(uid, new Date(Date.now() - 3600000).toISOString()).first();
+  if (recent && recent.n >= SETUP_ATTEMPTS_MAX) return false;
+  await env.DB.prepare('INSERT INTO setup_attempts (uid, created_at) VALUES (?, ?)').bind(uid, iso(new Date())).run();
+  return true;
+}
+
 // ------------------------------------------------------------ player: join
 
 async function doSetup(ctx) {
@@ -588,6 +601,7 @@ async function doSetup(ctx) {
     if (seats.open <= 0) return json({ error: 'This game is full right now. Talk to Ash about a spot.' }, 409, corsHeaders);
     if (seats.open < want) return json({ error: `Only ${seats.open} seat${seats.open === 1 ? ' is' : 's are'} open right now, so you can book up to ${seats.open}.` }, 409, corsHeaders);
   }
+  if (!(await allowSetupAttempt(env, user.sub))) return json({ error: 'Please wait a little before trying again.' }, 429, corsHeaders);
   const c = cfg(env);
   // After the card is saved Whop sends the player back to their table page.
   // Only a plain query string is accepted, on the site the request came from.
@@ -698,6 +712,7 @@ async function doSetupStripe(ctx) {
     if (seats.open <= 0) return json({ error: 'This game is full right now. Talk to Ash about a spot.' }, 409, corsHeaders);
     if (seats.open < want) return json({ error: `Only ${seats.open} seat${seats.open === 1 ? ' is' : 's are'} open right now, so you can book up to ${seats.open}.` }, 409, corsHeaders);
   }
+  if (!(await allowSetupAttempt(env, user.sub))) return json({ error: 'Please wait a little before trying again.' }, 429, corsHeaders);
   const c = cfgStripe(env);
   const email = (user.email || '').toLowerCase();
   // A Customer lives inside the GM's own connected account (Stripe-Account header), so a
@@ -885,10 +900,14 @@ async function adminRoster(ctx) {
   const players = (await env.DB.prepare('SELECT p.*, pr.token AS pr_token, pr.avatar_id AS avatar_id, pr.name AS pr_name FROM players p LEFT JOIN profiles pr ON pr.uid = p.uid WHERE p.mode=? AND p.game=? ORDER BY p.status, p.joined_at').bind(ctx.mode, gameKey).all()).results;
   const skips = (await env.DB.prepare('SELECT uid, session_ts, by FROM skips WHERE mode=? AND game=?').bind(ctx.mode, gameKey).all()).results;
   const charges = (await env.DB.prepare('SELECT * FROM charges WHERE mode=? AND game=? ORDER BY session_ts DESC LIMIT 200').bind(ctx.mode, gameKey).all()).results;
-  const sessions = (await upcomingFor(env, ctx.mode, gameKey, game, now, SESSIONS_SHOWN)).map(iso);
+  // A session that just started still has a full hour before anyone is actually charged for
+  // it (CHARGE_DELAY_MS) -- Ash is often live with her players right then and needs to skip
+  // someone who isn't playing before that charge fires. So the admin's own session list looks
+  // this far into the past too, not just forward: a session stays pickable here until the
+  // moment it would actually be charged, then it drops off like any other past one.
+  const sessions = (await upcomingFor(env, ctx.mode, gameKey, game, new Date(now.getTime() - CHARGE_DELAY_MS), SESSIONS_SHOWN)).map(iso);
   const pastSessions = (await sessionsFor(env, ctx.mode, gameKey, game, new Date(now.getTime() - 28 * DAY_MS), now)).map(iso).reverse();
   const extras = (await env.DB.prepare('SELECT session_ts FROM extra_sessions WHERE mode=? AND game=? AND session_ts > ?').bind(ctx.mode, gameKey, iso(now)).all()).results.map((r) => r.session_ts);
-  const weekly = upcoming(game, now, 60).map(iso);
   const gs = await gameState(env, ctx.mode, gameKey);
   const playing = {};
   for (const ts of sessions) playing[ts] = await playingCount(env, ctx.mode, gameKey, game, ts);
@@ -905,9 +924,6 @@ async function adminRoster(ctx) {
     sessions,
     pastSessions,
     extras,
-    weekly,
-    weeklyNext: weekly[0] || null,
-    maxBulk: MAX_BULK,
     players: players.map((p) => ({
       // the name the player chose on their own profile wins; the one typed when they joined is only a fallback
       uid: p.uid, email: p.email, name: p.pr_name || p.name, status: p.status, joinedAt: p.joined_at,
@@ -931,8 +947,10 @@ async function adminSkip(ctx) {
   const now = new Date();
   const player = await getPlayer(ctx, uid);
   if (!player) return json({ error: 'Player not found.' }, 404, corsHeaders);
-  const ok = (await upcomingFor(env, ctx.mode, gameKey, game, now, 26)).some((d) => iso(d) === ts);
-  if (!ok) return json({ error: 'That session is not in the future.' }, 400, corsHeaders);
+  // Same hour of grace as adminRoster's own list: a session already running is still skippable
+  // here, right up until the moment it would actually be charged.
+  const ok = (await upcomingFor(env, ctx.mode, gameKey, game, new Date(now.getTime() - CHARGE_DELAY_MS), 26)).some((d) => iso(d) === ts);
+  if (!ok) return json({ error: 'That session has already been charged, so it can no longer be skipped here.' }, 400, corsHeaders);
   if (body.skipped) {
     const prev = await env.DB.prepare('SELECT by FROM skips WHERE mode=? AND game=? AND uid=? AND session_ts=?').bind(ctx.mode, gameKey, uid, ts).first();
     await env.DB.prepare('INSERT INTO skips (mode, game, uid, session_ts, by, created_at) VALUES (?,?,?,?,?,?) ON CONFLICT(mode, game, uid, session_ts) DO UPDATE SET by=excluded.by')
@@ -962,6 +980,19 @@ async function adminRefund(ctx) {
   if (amount !== null && (!(amount > 0) || amount > row.amount - row.refunded_amount)) {
     return json({ error: 'That refund amount is not valid.' }, 400, corsHeaders);
   }
+  const refunded = row.refunded_amount + (amount || (row.amount - row.refunded_amount));
+  const full = refunded >= row.amount - 0.001;
+  // Claim this exact refund BEFORE calling Stripe/Whop, the same way a charge and a withdraw are
+  // claimed before their own real API call: only a request that still finds the row's
+  // last-known refunded_amount/status unchanged can win this update, so two overlapping refund
+  // clicks (or a retried request) on the same charge can never both go through Stripe/Whop.
+  const now = iso(new Date());
+  const claim = await env.DB.prepare(
+    'UPDATE charges SET refunded_amount=?, status=?, updated_at=? WHERE mode=? AND game=? AND uid=? AND session_ts=? AND refunded_amount=? AND status=?')
+    .bind(refunded, full ? 'refunded' : 'paid', now, ctx.mode, gameKey, uid, ts, row.refunded_amount, row.status).run();
+  if (!claim.meta || claim.meta.changes !== 1) {
+    return json({ error: 'That charge just changed (maybe refunded already). Refresh and check before trying again.' }, 409, corsHeaders);
+  }
   // The charge row's own provider (and, for Stripe, its own stripe_kind) is the permanent record
   // of who processed it and where the money actually is -- a campaign's provider/kind can only be
   // set once and never changes, but reading it from the charge itself means a refund never has to
@@ -971,11 +1002,13 @@ async function adminRefund(ctx) {
   const r = row.provider === 'stripe'
     ? await refundStripe(ctx.env, row.stripe_kind === 'recipient' ? undefined : await accountFor(ctx.env, ctx.game), row.payment_id, amount ? Math.round(amount * 100) : undefined)
     : await whop(ctx.env, `/payments/${row.payment_id}/refund`, { method: 'POST', body: JSON.stringify(amount ? { partial_amount: amount } : {}) });
-  if (!r.ok) return json({ error: (row.provider === 'stripe' ? 'Stripe' : 'Whop') + ' would not refund this payment.', detail: r.data }, 502, corsHeaders);
-  const refunded = row.refunded_amount + (amount || (row.amount - row.refunded_amount));
-  const full = refunded >= row.amount - 0.001;
-  await env.DB.prepare('UPDATE charges SET refunded_amount=?, status=?, updated_at=? WHERE mode=? AND game=? AND uid=? AND session_ts=?')
-    .bind(refunded, full ? 'refunded' : 'paid', iso(new Date()), ctx.mode, gameKey, uid, ts).run();
+  if (!r.ok) {
+    // The real refund never happened -- put the row back exactly as it was so it isn't stuck
+    // showing a refund that was never actually sent.
+    await env.DB.prepare('UPDATE charges SET refunded_amount=?, status=?, updated_at=? WHERE mode=? AND game=? AND uid=? AND session_ts=?')
+      .bind(row.refunded_amount, row.status, iso(new Date()), ctx.mode, gameKey, uid, ts).run();
+    return json({ error: (row.provider === 'stripe' ? 'Stripe' : 'Whop') + ' would not refund this payment.', detail: r.data }, 502, corsHeaders);
+  }
   return json({ ok: true, refunded, full }, 200, corsHeaders);
 }
 
@@ -1200,15 +1233,18 @@ async function adminGameRunning(ctx, running) {
 }
 
 // ---- adding and removing extra sessions
-const MAX_BULK = 50;
-const MAX_EXTRA_PENDING = 120;
+// Only Ash can add one (never in GM_ADMIN_ACTIONS) -- a Game Master billing their own
+// players for ad-hoc extra sessions is the exact fraud risk this was removed for once
+// already. Bulk-adding many at once is gone for good; one at a time, at least an hour
+// out, is the narrower tool Ash asked back for.
+const EXTRA_MIN_NOTICE_MS = 60 * 60 * 1000;
+const MAX_EXTRA_PENDING = 10;
 
-// A time from the browser, kept only if it is a real moment at least 10 minutes away and within the next two years or so.
 function cleanSessionTime(v, now) {
   const d = new Date(String(v || ''));
   if (isNaN(d.getTime())) return null;
   d.setUTCSeconds(0, 0);
-  if (d.getTime() < now.getTime() + 10 * 60 * 1000) return null;
+  if (d.getTime() < now.getTime() + EXTRA_MIN_NOTICE_MS) return null;
   if (d.getTime() > now.getTime() + EXTRA_AHEAD_MS) return null;
   return d;
 }
@@ -1217,92 +1253,27 @@ async function activePlayers(ctx) {
   return (await ctx.env.DB.prepare("SELECT p.uid, p.email, p.name AS pname, pr.name FROM players p LEFT JOIN profiles pr ON pr.uid = p.uid WHERE p.mode=? AND p.game=? AND p.status='active'").bind(ctx.mode, ctx.gameKey).all()).results;
 }
 
-// Saves the new times. A time that is already part of the weekly schedule (or already added) is left out.
-async function saveExtraTimes(ctx, times) {
-  const { env, game, gameKey } = ctx;
-  const now = new Date();
-  const pending = (await env.DB.prepare('SELECT COUNT(*) AS n FROM extra_sessions WHERE mode=? AND game=? AND session_ts > ?').bind(ctx.mode, gameKey, iso(now)).first()).n;
-  const added = [];
-  let already = 0;
-  for (const d of times) {
-    if (pending + added.length >= MAX_EXTRA_PENDING) break;
-    if (sessionsBetween(game, new Date(d.getTime() - 1000), d).length > 0) { already++; continue; }
-    const r = await env.DB.prepare('INSERT OR IGNORE INTO extra_sessions (mode, game, session_ts, created_at, created_by) VALUES (?,?,?,?,?)').bind(ctx.mode, gameKey, iso(d), iso(now), ctx.user.sub).run();
-    if (r.meta && r.meta.changes === 1) added.push(d); else already++;
-  }
-  return { added, already };
-}
-
-function extraSessionEmailHtml({ name, game, times, tz }) {
-  const rows = times.slice(0, 12).map((ts) => { const w = when(ts, tz); return '<p style="margin:0 0 6px;font-size:18px;color:#ffffff;font-weight:700">' + escapeHtml(w.day) + ' <span style="color:#f2b84f">' + escapeHtml(w.time) + '</span></p>'; }).join('');
-  const more = times.length > 12 ? '<p style="margin:6px 0 0;color:#b9a9d9">and ' + (times.length - 12) + ' more.</p>' : '';
-  const title = times.length === 1 ? 'An extra session was added' : times.length + ' extra sessions were added';
-  return '<!doctype html><html><body style="margin:0;background:#120b1c;padding:24px 12px;font-family:Arial,Helvetica,sans-serif">' +
-    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center"><table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#1c1230;border-radius:20px;overflow:hidden;border:1px solid #3a2a5c">' +
-    '<tr><td style="padding:28px 32px 10px;background:linear-gradient(135deg,#3b2a6d,#1c1230)"><p style="margin:0;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#f2b84f;font-weight:700">Ash Tabletop</p><h1 style="margin:8px 0 0;font-size:26px;line-height:1.2;color:#ffffff">' + escapeHtml(title) + '</h1></td></tr>' +
-    '<tr><td style="padding:20px 32px 30px;color:#d9cdf2;font-size:16px;line-height:1.55"><p style="margin:0 0 16px">Hi ' + escapeHtml(name || 'there') + ', your DM added ' + (times.length === 1 ? 'a session' : 'sessions') + ' to <strong style="color:#ffffff">' + escapeHtml(game.title) + '</strong>:</p>' +
-    '<div style="background:#2a1d47;border-radius:14px;border:1px solid #4a3877;border-left:4px solid #f2b84f;padding:16px 20px">' + rows + more + '</div>' +
-    '<p style="margin:16px 0 0;font-size:15px">You are charged $' + game.price + ' for each one you play, one hour after it starts. Cannot make one? You can skip it on your player page up to 1 hour before.</p>' +
-    '<p style="margin:22px 0 0;text-align:center"><a href="https://ashtabletop.com/player.html" style="display:inline-block;background:#f2b84f;color:#241407;padding:12px 22px;border-radius:12px;text-decoration:none;font-weight:700;font-size:15px">Open your player page</a></p>' +
-    '</td></tr></table></td></tr></table></body></html>';
-}
-
-// Tells the players who are in it (a notice on the site, and an email in real-money mode).
-async function announceExtra(ctx, players, times) {
-  if (!players.length || !times.length) return;
-  const first = when(iso(times[0]), '');
-  const body = times.length === 1
-    ? 'An extra session of ' + ctx.game.title + ' was added for ' + first.day + '. You are charged for it if you play, and you can skip it up to 1 hour before.'
-    : times.length + ' extra sessions of ' + ctx.game.title + ' were added, starting ' + first.day + '. You are charged for each one you play, and you can skip any of them up to 1 hour before.';
-  for (const p of players) {
-    await notifyPlayer(ctx.env, ctx.mode, p.uid, 'extra_session', ctx.gameKey, times.length === 1 ? 'An extra session was added' : times.length + ' extra sessions were added', body);
-    if (ctx.mode === 'live' && ctx.sendEmail && p.email) {
-      try {
-        const tz = await playerTz(ctx.env, p.uid);
-        await ctx.sendEmail(ctx.env, p.email, 'Extra session: ' + ctx.game.title, extraSessionEmailHtml({ name: p.name || p.pname, game: ctx.game, times: times.map(iso), tz }));
-      } catch (err) { console.error('extra session email failed', p.email, err && err.message); }
-    }
-  }
-}
-
-// One session at a chosen time. Players left out are skipped for it quietly (no email, no charge).
+// One extra session on top of the normal weekly schedule, charged to everyone already
+// playing this game, same price as any other session. The weekly schedule itself is
+// untouched by this.
 async function adminSessionAdd(ctx) {
-  const { env, body, gameKey, corsHeaders } = ctx;
+  const { env, body, gameKey, game, corsHeaders } = ctx;
   const now = new Date();
   const d = cleanSessionTime(body.ts, now);
-  if (!d) return json({ error: 'Please pick a time at least 10 minutes from now.' }, 400, corsHeaders);
-  const only = Array.isArray(body.only) ? body.only.map(String) : null;
-  const { added, already } = await saveExtraTimes(ctx, [d]);
-  if (!added.length) return json({ error: already ? 'That time is already a session of this game.' : 'This game already has as many extra sessions as it can hold.' }, 409, corsHeaders);
+  if (!d) return json({ error: 'Pick a time at least an hour from now.' }, 400, corsHeaders);
+  if (sessionsBetween(game, new Date(d.getTime() - 1000), d).length > 0) {
+    return json({ error: 'That time is already a session of this game.' }, 409, corsHeaders);
+  }
+  const pending = (await env.DB.prepare('SELECT COUNT(*) AS n FROM extra_sessions WHERE mode=? AND game=? AND session_ts > ?').bind(ctx.mode, gameKey, iso(now)).first()).n;
+  if (pending >= MAX_EXTRA_PENDING) return json({ error: 'This game already has as many extra sessions waiting as it can hold.' }, 409, corsHeaders);
+  const r = await env.DB.prepare('INSERT OR IGNORE INTO extra_sessions (mode, game, session_ts, created_at, created_by) VALUES (?,?,?,?,?)').bind(ctx.mode, gameKey, iso(d), iso(now), ctx.user.sub).run();
+  if (!(r.meta && r.meta.changes === 1)) return json({ error: 'That time is already an extra session of this game.' }, 409, corsHeaders);
   const players = await activePlayers(ctx);
-  const playing = [];
+  const w = when(iso(d), '');
   for (const p of players) {
-    if (only && !only.includes(p.uid)) {
-      await env.DB.prepare('INSERT OR IGNORE INTO skips (mode, game, uid, session_ts, by, created_at) VALUES (?,?,?,?,?,?)').bind(ctx.mode, gameKey, p.uid, iso(d), 'admin', iso(now)).run();
-    } else playing.push(p);
+    await notifyPlayer(env, ctx.mode, p.uid, 'extra_session', gameKey, 'An extra session was added', 'An extra session of ' + game.title + ' was added for ' + w.day + '. You are charged for it if you play, and you can skip it up to 1 hour before.');
   }
-  await announceExtra(ctx, playing, [d]);
-  return json({ ok: true, ts: iso(d), playing: playing.length }, 200, corsHeaders);
-}
-
-// A run of weekly sessions: count of them (1 to 50), one every 7 days from the first time.
-async function adminSessionBulk(ctx) {
-  const { body, corsHeaders } = ctx;
-  const now = new Date();
-  const count = parseInt(body.count, 10);
-  if (!(count >= 1 && count <= MAX_BULK)) return json({ error: 'Choose between 1 and ' + MAX_BULK + ' sessions.' }, 400, corsHeaders);
-  const first = cleanSessionTime(body.ts, now);
-  if (!first) return json({ error: 'Please pick a first session at least 10 minutes from now.' }, 400, corsHeaders);
-  const times = [];
-  for (let i = 0; i < count; i++) {
-    const t = new Date(first.getTime() + i * 7 * DAY_MS);
-    if (t.getTime() > now.getTime() + EXTRA_AHEAD_MS) break;
-    times.push(t);
-  }
-  const { added, already } = await saveExtraTimes(ctx, times);
-  if (!added.length) return json({ error: already ? 'Those times are already part of the weekly schedule of this game, so nothing was added. Pick a different day or time.' : 'This game already has as many extra sessions as it can hold.' }, 409, corsHeaders);
-  await announceExtra(ctx, await activePlayers(ctx), added);
-  return json({ ok: true, added: added.length, already, first: iso(added[0]), last: iso(added[added.length - 1]) }, 200, corsHeaders);
+  return json({ ok: true, ts: iso(d), playing: players.length }, 200, corsHeaders);
 }
 
 // Takes an extra session away again, as long as nobody has been charged for it yet.
@@ -1578,7 +1549,7 @@ export async function runCharges(env, sendEmail) {
                 },
                 metadata: { charge_key: key, uid: p.uid, game: gameKey, session_ts: ts },
               }),
-            });
+            }, key);
         await settle(env, c, sendEmail, p, g, gameKey, ts, r);
         const outcome = r.ok ? classify(r.data) : 'failed';
         if (outcome === 'paid') report.charged++; else if (outcome === 'pending') report.pending++; else report.failed++;
@@ -1597,23 +1568,70 @@ const RECIPIENT_WITHDRAW_MIN_CENTS = 2500; // $25 -- below this a transfer is mo
 
 // Every one of a GM's own unpaid 'recipient' charges, with the running total of what Ash
 // Tabletop's share has already been carved out of, so this is exactly what would reach their bank.
+// `cents` is everything a recipient GM is genuinely owed; `availableCents`/`availableRows` is the
+// subset of that whose own Stripe balance transaction has actually cleared (available_on already
+// passed) -- the only part a withdraw can really move right now. A row with no available_on yet
+// (still waiting on backfillStripeFees to catch up) is treated as not yet available, never as
+// already-clear, so this never shows a bigger "ready" number than Stripe itself would confirm.
 async function recipientOwed(env, ownerUid) {
   const rows = (await env.DB.prepare(
-    "SELECT mode, game, uid, session_ts, amount FROM charges WHERE provider='stripe' AND stripe_kind='recipient' AND status='paid' AND stripe_recipient_paid_at IS NULL"
+    "SELECT mode, game, uid, session_ts, amount, stripe_fee_cents, stripe_available_on FROM charges WHERE provider='stripe' AND stripe_kind='recipient' AND status='paid' AND stripe_recipient_paid_at IS NULL"
   ).all()).results;
-  if (!rows.length) return { cents: 0, rows: [] };
+  if (!rows.length) return { cents: 0, rows: [], availableCents: 0, availableRows: [] };
   let allGames;
-  try { allGames = await loadGames(env, true); } catch { return { cents: 0, rows: [] }; }
-  let cents = 0;
-  const mine = [];
+  try { allGames = await loadGames(env, true); } catch { return { cents: 0, rows: [], availableCents: 0, availableRows: [] }; }
+  const now = Math.floor(Date.now() / 1000);
+  let cents = 0, availableCents = 0;
+  const mine = [], availableMine = [];
   for (const row of rows) {
     const game = allGames[row.game];
     const uid = (game && game.owner) || env.ADMIN_UID;
     if (uid !== ownerUid) continue;
-    cents += Math.round((row.amount - (platformFee(row.amount) || 0)) * 100);
-    mine.push(row);
+    // Ash's own games have no other Game Master to split with -- she is both the GM and the
+    // platform, so nothing is carved out of her own sessions the way another GM's 5% is.
+    // Either way, Stripe's own real processing fee on this exact charge (not an estimate) always
+    // comes off the session price itself, never out of the platform's own pocket.
+    const platformCut = uid === env.ADMIN_UID ? 0 : Math.round((platformFee(row.amount) || 0) * 100);
+    const stripeCut = Number.isInteger(row.stripe_fee_cents) ? row.stripe_fee_cents : 0;
+    const net = Math.max(0, Math.round(row.amount * 100) - platformCut - stripeCut);
+    const withNet = { ...row, netCents: net };
+    cents += net;
+    mine.push(withNet);
+    if (Number.isInteger(row.stripe_available_on) && row.stripe_available_on <= now) {
+      availableCents += net;
+      availableMine.push(withNet);
+    }
   }
-  return { cents, rows: mine };
+  return { cents, rows: mine, availableCents, availableRows: availableMine };
+}
+
+// A charge's real Stripe fee is often not back from Stripe yet the instant it's charged (the
+// balance transaction can land a few seconds to a minute later), so this re-checks any charge
+// still missing it and fills the real number in. Runs automatically every 5 minutes (see
+// scheduled() in index.js) so a balance never sits showing an un-feed, inflated number for long;
+// also callable by hand (the admin 'backfill-fees' action below) for anything from before this
+// existed. Safe to run repeatedly -- it only ever touches rows still missing the number.
+export async function backfillStripeFees(env) {
+  const rows = (await env.DB.prepare(
+    "SELECT mode, game, uid, session_ts, payment_id, stripe_kind FROM charges WHERE provider='stripe' AND status='paid' AND (stripe_fee_cents IS NULL OR stripe_available_on IS NULL) AND payment_id IS NOT NULL"
+  ).all()).results;
+  if (!rows.length) return { checked: 0, fixed: [] };
+  let allGames = {};
+  try { allGames = await loadGames(env, true); } catch { /* a game missing from the live schedule just can't be account-scoped below */ }
+  const fixed = [];
+  for (const row of rows) {
+    const game = allGames[row.game];
+    const account = row.stripe_kind === 'merchant' && game ? await accountFor(env, game) : undefined;
+    const r = await getStripeIntent(env, account, row.payment_id);
+    if (!r.ok || !r.data) continue;
+    const cents = Number.isInteger(r.data.stripeFeeCents) ? r.data.stripeFeeCents : null;
+    const availableOn = Number.isInteger(r.data.availableOn) ? r.data.availableOn : null;
+    if (cents == null && availableOn == null) continue;
+    await env.DB.prepare('UPDATE charges SET stripe_fee_cents=COALESCE(?, stripe_fee_cents), stripe_available_on=COALESCE(?, stripe_available_on) WHERE mode=? AND game=? AND uid=? AND session_ts=?')
+      .bind(cents, availableOn, row.mode, row.game, row.uid, row.session_ts).run();
+    fixed.push({ game: row.game, uid: row.uid, session_ts: row.session_ts, stripeFeeCents: cents, availableOn });
+  }
+  return { checked: rows.length, fixed };
 }
 
 // A 'recipient' GM's own balance and withdraw button -- the mirror, for their side, of the
@@ -1630,26 +1648,58 @@ export async function handleStripeRecipientPay(request, env, corsHeaders, origin
   const st = await gmStatus(env, user.sub);
   if (!st.isGm) return json({ error: 'This is for Game Masters.' }, 403, corsHeaders);
 
+  // Manual trigger for the same catch-up backfillStripeFees() now also runs automatically
+  // every 5 minutes (see scheduled() in index.js) -- kept here for a one-off check by hand.
+  if (action === 'backfill-fees') {
+    if (!st.isAdmin) return json({ error: 'Not authorized' }, 403, corsHeaders);
+    const result = await backfillStripeFees(env);
+    return json(result, 200, corsHeaders);
+  }
+
   if (action === 'balance') {
-    const { cents } = await recipientOwed(env, user.sub);
-    return json({ cents, minimumCents: RECIPIENT_WITHDRAW_MIN_CENTS }, 200, corsHeaders);
+    const { cents, availableCents } = await recipientOwed(env, user.sub);
+    return json({ cents, availableCents, minimumCents: RECIPIENT_WITHDRAW_MIN_CENTS }, 200, corsHeaders);
   }
 
   if (action === 'withdraw') {
-    const { cents, rows } = await recipientOwed(env, user.sub);
-    if (cents < RECIPIENT_WITHDRAW_MIN_CENTS) {
-      return json({ error: `You need at least $${(RECIPIENT_WITHDRAW_MIN_CENTS / 100).toFixed(2)} before you can withdraw.` }, 400, corsHeaders);
+    const { availableCents, availableRows } = await recipientOwed(env, user.sub);
+    if (availableCents < RECIPIENT_WITHDRAW_MIN_CENTS) {
+      return json({ error: `You need at least $${(RECIPIENT_WITHDRAW_MIN_CENTS / 100).toFixed(2)} cleared and ready before you can withdraw.` }, 400, corsHeaders);
     }
     const recipientId = await gmStripeRecipientPayoutAccount(env, user.sub);
     if (!recipientId) return json({ error: 'Finish setting up your payout account first.' }, 400, corsHeaders);
-    const result = await forwardToRecipient(env, recipientId, cents, 'Ash Tabletop session earnings');
-    if (!result.ok) return json({ error: result.error }, 502, corsHeaders);
+
+    // Claim each row BEFORE calling Stripe, the same way runCharges claims a charge before paying
+    // it: an UPDATE that only succeeds if the row is still unpaid. Two overlapping withdraw
+    // requests (a double-click, a retried request) can then never both claim the same money, so
+    // Stripe is never asked to pay the same earnings out twice.
     const now = iso(new Date());
-    for (const row of rows) {
-      await env.DB.prepare('UPDATE charges SET stripe_recipient_paid_at=? WHERE mode=? AND game=? AND uid=? AND session_ts=?')
+    const claimed = [];
+    let claimedCents = 0;
+    for (const row of availableRows) {
+      const claim = await env.DB.prepare(
+        'UPDATE charges SET stripe_recipient_paid_at=? WHERE mode=? AND game=? AND uid=? AND session_ts=? AND stripe_recipient_paid_at IS NULL')
         .bind(now, row.mode, row.game, row.uid, row.session_ts).run();
+      if (claim.meta && claim.meta.changes === 1) { claimed.push(row); claimedCents += row.netCents; }
     }
-    return json({ cents }, 200, corsHeaders);
+    if (claimedCents < RECIPIENT_WITHDRAW_MIN_CENTS) {
+      // Someone else's concurrent withdraw already claimed this money first. Give back whatever
+      // we did claim rather than strand it as "paid" when no payout for it actually happened.
+      for (const row of claimed) {
+        await env.DB.prepare('UPDATE charges SET stripe_recipient_paid_at=NULL WHERE mode=? AND game=? AND uid=? AND session_ts=?').bind(row.mode, row.game, row.uid, row.session_ts).run();
+      }
+      return json({ error: `You need at least $${(RECIPIENT_WITHDRAW_MIN_CENTS / 100).toFixed(2)} cleared and ready before you can withdraw.` }, 400, corsHeaders);
+    }
+    const result = await forwardToRecipient(env, recipientId, claimedCents, 'Ash Tabletop session earnings', 'balance');
+    if (!result.ok) {
+      // The real Stripe payout never happened -- release the claim so this money isn't stuck
+      // looking paid when the GM never actually received it.
+      for (const row of claimed) {
+        await env.DB.prepare('UPDATE charges SET stripe_recipient_paid_at=NULL WHERE mode=? AND game=? AND uid=? AND session_ts=?').bind(row.mode, row.game, row.uid, row.session_ts).run();
+      }
+      return json({ error: result.error }, 502, corsHeaders);
+    }
+    return json({ cents: claimedCents }, 200, corsHeaders);
   }
 
   return json({ error: 'Not found' }, 404, corsHeaders);
@@ -1660,8 +1710,8 @@ async function settle(env, c, sendEmail, p, game, gameKey, ts, r) {
   const d = r.data || {};
   const kind = r.ok ? classify(d) : 'failed';
   if (kind === 'paid') {
-    await env.DB.prepare("UPDATE charges SET status='paid', payment_id=?, last_error=NULL, updated_at=? WHERE mode=? AND game=? AND uid=? AND session_ts=?")
-      .bind(d.id || null, now, c.mode, gameKey, p.uid, ts).run();
+    await env.DB.prepare("UPDATE charges SET status='paid', payment_id=?, stripe_fee_cents=?, stripe_available_on=?, last_error=NULL, updated_at=? WHERE mode=? AND game=? AND uid=? AND session_ts=?")
+      .bind(d.id || null, Number.isInteger(d.stripeFeeCents) ? d.stripeFeeCents : null, Number.isInteger(d.availableOn) ? d.availableOn : null, now, c.mode, gameKey, p.uid, ts).run();
     return;
   }
   if (kind === 'pending' && d.id) {
