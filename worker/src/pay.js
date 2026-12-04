@@ -1157,7 +1157,28 @@ async function adminAllCharges(env, corsHeaders, actor) {
       error: c.last_error,
     };
   });
-  return json({ mode, charges }, 200, corsHeaders);
+  // The other half of the same ledger: every time money actually left for someone's bank, a GM's
+  // own Stripe withdraw or Ash sweeping the platform's collected fees. A GM only ever sees their
+  // own; Ash (the only one who can also do a platform sweep) sees every withdrawal there is.
+  const wRows = actor.isAdmin
+    ? (await env.DB.prepare('SELECT * FROM withdrawals WHERE mode=? ORDER BY created_at DESC LIMIT 100').bind(mode).all()).results
+    : (await env.DB.prepare('SELECT * FROM withdrawals WHERE mode=? AND uid=? ORDER BY created_at DESC LIMIT 100').bind(mode, actor.uid).all()).results;
+  const wProfiles = wRows.length
+    ? (await env.DB.prepare('SELECT uid, name, email FROM profiles WHERE uid IN (' + wRows.map(() => '?').join(',') + ')').bind(...wRows.map((w) => w.uid)).all()).results
+    : [];
+  const profileByUid = {};
+  wProfiles.forEach((p) => { profileByUid[p.uid] = p; });
+  const withdrawals = wRows.map((w) => {
+    const p = profileByUid[w.uid];
+    return {
+      uid: w.uid,
+      name: (p && p.name) || (p && p.email) || w.uid,
+      kind: w.kind,
+      cents: w.cents,
+      ts: w.created_at,
+    };
+  });
+  return json({ mode, charges, withdrawals }, 200, corsHeaders);
 }
 
 // Who sits at a table: the DM (Ash's own profile) and every active player, with
@@ -1605,6 +1626,30 @@ async function recipientOwed(env, ownerUid) {
   return { cents, rows: mine, availableCents, availableRows: availableMine };
 }
 
+// The one figure the "other GMs' fees" sweep must never touch: every cent still owed to ANY
+// recipient-kind GM (every owner, Ash's own games included), none of which has reached their bank
+// yet. The platform's own 5% is never part of this -- that carve-out already happens per row in
+// recipientOwed above, the same way, just summed here across every owner instead of one. Whatever
+// is left in the shared Stripe balance once this amount is set aside is genuinely free platform
+// revenue, safe to forward; anything less than that was never other GMs' fees to begin with.
+export async function allRecipientsOwedCents(env) {
+  const rows = (await env.DB.prepare(
+    "SELECT game, amount, stripe_fee_cents FROM charges WHERE provider='stripe' AND stripe_kind='recipient' AND status='paid' AND stripe_recipient_paid_at IS NULL"
+  ).all()).results;
+  if (!rows.length) return 0;
+  let allGames;
+  try { allGames = await loadGames(env, true); } catch { return 0; }
+  let cents = 0;
+  for (const row of rows) {
+    const game = allGames[row.game];
+    const uid = (game && game.owner) || env.ADMIN_UID;
+    const platformCut = uid === env.ADMIN_UID ? 0 : Math.round((platformFee(row.amount) || 0) * 100);
+    const stripeCut = Number.isInteger(row.stripe_fee_cents) ? row.stripe_fee_cents : 0;
+    cents += Math.max(0, Math.round(row.amount * 100) - platformCut - stripeCut);
+  }
+  return cents;
+}
+
 // A charge's real Stripe fee is often not back from Stripe yet the instant it's charged (the
 // balance transaction can land a few seconds to a minute later), so this re-checks any charge
 // still missing it and fills the real number in. Runs automatically every 5 minutes (see
@@ -1699,6 +1744,8 @@ export async function handleStripeRecipientPay(request, env, corsHeaders, origin
       }
       return json({ error: result.error }, 502, corsHeaders);
     }
+    await env.DB.prepare('INSERT INTO withdrawals (mode, uid, kind, cents, created_at) VALUES (?,?,?,?,?)')
+      .bind(cfg(env).mode, user.sub, 'recipient', claimedCents, now).run();
     return json({ cents: claimedCents }, 200, corsHeaders);
   }
 

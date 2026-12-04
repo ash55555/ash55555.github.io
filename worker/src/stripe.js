@@ -11,7 +11,7 @@
 // No npm `stripe` package -- plain fetch against Stripe's REST API, same hand-rolled convention
 // the Whop integration already uses. Stripe's API is form-encoded, not JSON.
 
-import { verifyUser } from './pay.js';
+import { verifyUser, allRecipientsOwedCents, cfg } from './pay.js';
 import { gmStatus } from './gm.js';
 
 function json(data, status, corsHeaders) {
@@ -326,7 +326,11 @@ export async function handleConnectStripeRecipient(request, env, corsHeaders, or
   }
 
   // The platform's own collected fees (every other GM's 5%), sitting in the platform's Money
-  // Management financial account -- same number the Balances page in the Stripe dashboard shows.
+  // Management financial account -- same account the Balances page in the Stripe dashboard shows,
+  // which is also where every recipient-kind GM's own not-yet-withdrawn earnings sit (Ash's own
+  // games included). What's still owed to any of them is set aside first, so this only ever shows
+  // the part that's genuinely free platform revenue -- the same figure platform-forward below
+  // actually sends, never a bigger "looks like it's waiting" number that isn't really forwardable.
   // Admin-only: this is the platform's shared pool, not any individual GM's own earnings.
   if (action === 'platform-balance') {
     if (!st.isAdmin) return json({ error: 'Not authorized' }, 403, corsHeaders);
@@ -334,7 +338,8 @@ export async function handleConnectStripeRecipient(request, env, corsHeaders, or
     const fa = fas.ok && fas.data.data && fas.data.data[0];
     if (!fa) return json({ error: niceStripeV2(fas.data) }, 502, corsHeaders);
     const usd = (fa.balance && fa.balance.available && fa.balance.available.usd) || { value: 0 };
-    return json({ cents: usd.value || 0 }, 200, corsHeaders);
+    const owed = await allRecipientsOwedCents(env);
+    return json({ cents: Math.max(0, (usd.value || 0) - owed) }, 200, corsHeaders);
   }
 
   // Diagnostic only: the full raw financial account object, plus whatever resources exist for
@@ -384,10 +389,19 @@ export async function handleConnectStripeRecipient(request, env, corsHeaders, or
     const fas = await stripeGPFetch(env, '/v2/money_management/financial_accounts');
     const fa = fas.ok && fas.data.data && fas.data.data[0];
     if (!fa) return json({ error: niceStripeV2(fas.data) }, 502, corsHeaders);
-    const cents = (fa.balance && fa.balance.available && fa.balance.available.usd && fa.balance.available.usd.value) || 0;
-    if (cents <= 0) return json({ error: 'Nothing to forward yet.' }, 400, corsHeaders);
+    const raw = (fa.balance && fa.balance.available && fa.balance.available.usd && fa.balance.available.usd.value) || 0;
+    // The shared Stripe balance this reads from is the same pot every recipient-kind GM's own
+    // session earnings sit in (Ash's own games included) before each one is individually withdrawn
+    // -- Stripe itself keeps no separate pocket for "platform fees" alone. Setting aside whatever is
+    // still owed to any of them first is what keeps this button from ever sweeping up someone's own
+    // not-yet-withdrawn earnings along with the platform's real 5% cut.
+    const owed = await allRecipientsOwedCents(env);
+    const cents = Math.max(0, raw - owed);
+    if (cents <= 0) return json({ error: 'Nothing to forward yet -- every cent in there right now is still owed to a GM’s own withdraw.' }, 400, corsHeaders);
     const result = await forwardToRecipient(env, row.account_id, cents, 'Ash Tabletop platform fees');
     if (!result.ok) return json({ error: result.error }, 502, corsHeaders);
+    await env.DB.prepare('INSERT INTO withdrawals (mode, uid, kind, cents, created_at) VALUES (?,?,?,?,?)')
+      .bind(cfg(env).mode, user.sub, 'platform', cents, new Date().toISOString()).run();
     return json({ status: result.status, cents }, 200, corsHeaders);
   }
 

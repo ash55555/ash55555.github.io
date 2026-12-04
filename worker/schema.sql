@@ -357,3 +357,42 @@ ALTER TABLE charges ADD COLUMN stripe_recipient_paid_at TEXT;
 -- A picture attached to a chat message (resized down before it is ever sent), stored right on the
 -- row the same way a profile picture is stored on `profiles`. NULL on a text-only message.
 ALTER TABLE messages ADD COLUMN image_data TEXT;
+
+-- Stripe's own real processing fee on this exact charge, in cents (not an estimate -- read back
+-- off the charge's own balance transaction). Only ever set for provider='stripe'; NULL on every
+-- row from before this existed, and on every Whop charge. Always comes off the session price
+-- itself before a 'recipient' GM's share is worked out, never out of the platform's own balance.
+ALTER TABLE charges ADD COLUMN stripe_fee_cents INTEGER;
+
+-- Unix-seconds timestamp of when THIS charge's own money stops being "pending" at Stripe and
+-- becomes real, withdrawable balance (Stripe's own balance_transaction.available_on). Only ever
+-- set for provider='stripe'; a 'recipient' GM's charge total (recipientOwed in pay.js) is money
+-- she is genuinely owed either way, but only the portion whose available_on has already passed
+-- is something a withdraw can actually move right now -- the rest is real money still clearing,
+-- never a reason to show a bigger "ready to withdraw" number than is actually true.
+ALTER TABLE charges ADD COLUMN stripe_available_on INTEGER;
+
+-- One row per card-setup attempt (doSetup/doSetupStripe in pay.js), so a flood of setup calls
+-- can be rate-limited the same way tips and play-by-post signups already are -- each of those
+-- creates a real Stripe/Whop object (a Customer, a SetupIntent, a checkout_configuration) that
+-- costs real API quota, so this is the per-person counter that caps how many of those a script
+-- can spin up in an hour. Never read for anything else, so nothing else needs to touch it.
+CREATE TABLE IF NOT EXISTS setup_attempts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  uid TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_setup_attempts_uid_time ON setup_attempts (uid, created_at);
+
+-- One row per real money-out event: a GM's own Stripe withdraw, or Ash sweeping the platform's
+-- collected fees into her own account. Charges already show every time someone was charged;
+-- this is the other half of the same ledger, every time money actually left for someone's bank.
+CREATE TABLE IF NOT EXISTS withdrawals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  mode TEXT NOT NULL,
+  uid TEXT NOT NULL,
+  kind TEXT NOT NULL, -- 'recipient' (a GM's own session earnings) or 'platform' (other GMs' 5%, swept by Ash)
+  cents INTEGER NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_withdrawals_mode_time ON withdrawals (mode, created_at);

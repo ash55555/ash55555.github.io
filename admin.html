@@ -3276,17 +3276,43 @@ window.AshSlots = (function () {
     return b;
   }
 
-  function renderCharges(charges) {
+  function renderCharges(charges, withdrawals) {
     var table = document.getElementById('fin-charges-table');
     table.innerHTML = '';
     var head = el('tr');
     ['Player', 'Campaign', 'Session', 'Status', ''].forEach(function (h) { head.appendChild(el('th', null, h)); });
     table.appendChild(head);
-    if (!charges.length) {
+
+    var rows = charges.map(function (c) { return { kind: 'charge', ts: c.ts, data: c }; })
+      .concat((withdrawals || []).map(function (w) { return { kind: 'withdrawal', ts: w.ts, data: w }; }));
+    rows.sort(function (a, b) { return new Date(b.ts) - new Date(a.ts); });
+
+    if (!rows.length) {
       var tr = el('tr'); var td = el('td', 'pay-muted', 'No charges yet.'); td.colSpan = 5; tr.appendChild(td); table.appendChild(tr);
       return;
     }
-    charges.forEach(function (c) {
+
+    rows.forEach(function (row) {
+      if (row.kind === 'withdrawal') {
+        var w = row.data;
+        var tr = el('tr');
+        var who = el('td');
+        who.appendChild(el('div', null, '↓ Withdrawal'));
+        who.appendChild(el('div', 'pay-muted', w.name));
+        tr.appendChild(who);
+        tr.appendChild(el('td', null, w.kind === 'platform' ? 'Platform fees' : 'GM payout'));
+        tr.appendChild(el('td', null, day(w.ts)));
+        var statusTd = el('td');
+        var box = el('div', 'pay-cell');
+        box.appendChild(el('span', 'pay-state paid', 'Sent ' + money(w.cents / 100)));
+        statusTd.appendChild(box);
+        tr.appendChild(statusTd);
+        tr.appendChild(el('td'));
+        table.appendChild(tr);
+        return;
+      }
+
+      var c = row.data;
       var tr = el('tr');
       var who = el('td');
       who.appendChild(el('div', null, c.name));
@@ -3322,7 +3348,7 @@ window.AshSlots = (function () {
     status.className = 'slot-status';
     return call('admin/charges').then(function (d) {
       status.textContent = '';
-      renderCharges(d.charges);
+      renderCharges(d.charges, d.withdrawals);
     }).catch(function (err) {
       status.textContent = err.message;
       status.className = 'slot-status error';
