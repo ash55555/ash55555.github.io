@@ -243,10 +243,19 @@ export async function forwardToRecipient(env, recipientAccountId, cents, descrip
       const errObj = topUp.data && topUp.data.error;
       const code = errObj && errObj.code;
       const msg = (errObj && errObj.message) || '';
-      if (code === 'balance_insufficient' || code === 'insufficient_funds' || /insufficient funds/i.test(msg)) {
+      const looksInsufficient = code === 'balance_insufficient' || code === 'insufficient_funds' || /insufficient funds/i.test(msg);
+      if (!looksInsufficient) return { ok: false, error: niceStripe(topUp.data) };
+      // The classic balance can come up empty for a reason that has nothing to do with the money
+      // not being ready: Stripe's own daily automatic transfer (set up in the dashboard, outside
+      // this code) may have already swept it into the financial account on its own. Re-reading the
+      // financial account's own balance catches that -- if it already holds enough, the top-up
+      // above was simply redundant, not a sign the money is unavailable, so this carries on to the
+      // real payout below instead of stopping here.
+      const recheck = await stripeGPFetch(env, `/v2/money_management/financial_accounts/${encodeURIComponent(fa.id)}`);
+      const already = recheck.ok && recheck.data && recheck.data.balance && recheck.data.balance.available && recheck.data.balance.available.usd;
+      if (!already || already.value < cents) {
         return { ok: false, error: 'Some of that is still clearing with Stripe -- new card charges take a few days to settle before they can be withdrawn. Try again in a couple of days.' };
       }
-      return { ok: false, error: niceStripe(topUp.data) };
     }
   }
 
