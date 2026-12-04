@@ -44,10 +44,13 @@ export function cfgStripe(env) {
 // works unchanged in the Stripe-Account header on these). Passing acctId scopes the call to a
 // GM's connected account via that header -- this is what makes a charge a "direct charge" (the
 // connected account is the merchant of record, not the platform).
-export async function stripeFetch(env, path, init = {}, acctId) {
+export async function stripeFetch(env, path, init = {}, acctId, idemKey) {
   const c = cfgStripe(env);
   const headers = { Authorization: `Bearer ${c.key}`, 'Content-Type': 'application/x-www-form-urlencoded' };
   if (acctId) headers['Stripe-Account'] = acctId;
+  // So a retried or doubled-up request (a flaky network, a timer re-run) can never create a
+  // second real charge for the same thing -- Stripe itself refuses to run the same key twice.
+  if (idemKey) headers['Idempotency-Key'] = idemKey;
   const res = await fetch('https://api.stripe.com/v1' + path, { ...init, headers });
   const data = await res.json().catch(() => ({}));
   return { ok: res.ok, status: res.status, data };
@@ -201,16 +204,55 @@ function stateFromRecipient(account) {
   return 'verify';
 }
 
-// Sends cents from the platform's own Money Management financial account to a recipient's own
-// bank, via Stripe's Outbound Payments. Used both by the admin's own "send it to me" button above
-// and by the per-GM payout sweep in pay.js -- same mechanism, different amount/recipient.
-export async function forwardToRecipient(env, recipientAccountId, cents, description) {
+// A 'recipient'-path charge is a plain PaymentIntent with no Stripe-Account header, so it settles
+// into the platform's own CLASSIC balance, not the Money Management financial account -- nothing
+// moves it from one to the other on its own. Per Stripe's own docs (docs.stripe.com/global-payouts/
+// fund-balance), that bridge is a plain v1 Payout whose payout_method is the financial account's
+// own id, not a bank/card id -- "Call the Payouts API ... Pass your financial account ID in the
+// payout_method parameter". This has to land before the OutboundPayment below, which can only ever
+// draw from a financial_account (Stripe rejects a direct "from: balance" outright).
+async function topUpFinancialAccount(env, faId, cents) {
+  const r = await stripeFetch(env, '/payouts', { method: 'POST', body: form({ amount: cents, currency: 'usd', payout_method: faId }) });
+  if (!r.ok) console.error('topUpFinancialAccount: payout into financial account failed', faId, cents, r.status, JSON.stringify(r.data));
+  return r;
+}
+
+// Sends cents to a recipient's own bank via Stripe's Outbound Payments. Used both by the admin's
+// own "send it to me" button (platform fees, already sitting in the Money Management financial
+// account) and by a GM's own withdraw (session earnings, which start out in the platform's classic
+// balance instead -- see topUpFinancialAccount above). `source` picks whether that top-up runs
+// first; getting this wrong is exactly why a GM's own, real earnings showed "insufficient funds"
+// even though the money was genuinely sitting in Stripe, just in the classic balance, not yet
+// moved into the financial account OutboundPayment actually draws from. Either way, Stripe's own
+// "available" check still applies: a charge sits "pending" for a few days before its cents are
+// actually spendable, same hold every new card charge gets -- and per Stripe's docs, the very
+// first payout from a brand-new Stripe account can itself take 7-14 days before it goes instant.
+export async function forwardToRecipient(env, recipientAccountId, cents, description, source = 'financial_account') {
   const fas = await stripeGPFetch(env, '/v2/money_management/financial_accounts');
   const fa = fas.ok && fas.data.data && fas.data.data[0];
-  if (!fa) return { ok: false, error: niceStripeV2(fas.data) };
+  if (!fa) { console.error('forwardToRecipient: no platform financial account', fas.status, JSON.stringify(fas.data)); return { ok: false, error: niceStripeV2(fas.data) }; }
+
+  if (source === 'balance') {
+    const topUp = await topUpFinancialAccount(env, fa.id, cents);
+    if (!topUp.ok) {
+      // Moving money into the financial account is itself a "balance transfer" on Stripe's side,
+      // and that object doesn't always carry the plain balance_insufficient/insufficient_funds
+      // code our other checks key off -- it can come back as a bare invalid_request_error with no
+      // code at all, just this message. Reading the message too is what makes this friendly
+      // "still clearing" reply actually fire, instead of Stripe's raw sentence reaching the GM.
+      const errObj = topUp.data && topUp.data.error;
+      const code = errObj && errObj.code;
+      const msg = (errObj && errObj.message) || '';
+      if (code === 'balance_insufficient' || code === 'insufficient_funds' || /insufficient funds/i.test(msg)) {
+        return { ok: false, error: 'Some of that is still clearing with Stripe -- new card charges take a few days to settle before they can be withdrawn. Try again in a couple of days.' };
+      }
+      return { ok: false, error: niceStripe(topUp.data) };
+    }
+  }
+
   const pmRes = await stripeGPFetch(env, '/v2/money_management/payout_methods', {}, recipientAccountId);
   const method = pmRes.ok && pmRes.data.data && pmRes.data.data[0];
-  if (!method) return { ok: false, error: 'No payout method on file yet.' };
+  if (!method) { console.error('forwardToRecipient: no payout method', recipientAccountId, pmRes.status, JSON.stringify(pmRes.data)); return { ok: false, error: 'No payout method on file yet.' }; }
   const currency = (method.bank_account && method.bank_account.supported_currencies && method.bank_account.supported_currencies[0]) || 'usd';
   const obp = await stripeGPFetch(env, '/v2/money_management/outbound_payments', {
     method: 'POST',
@@ -221,7 +263,14 @@ export async function forwardToRecipient(env, recipientAccountId, cents, descrip
       description,
     }),
   }, undefined, STRIPE_OBP_VERSION);
-  if (!obp.ok) return { ok: false, error: niceStripeV2(obp.data) };
+  if (!obp.ok) {
+    console.error('forwardToRecipient: outbound payment failed', source, recipientAccountId, currency, obp.status, JSON.stringify(obp.data));
+    const code = (obp.data && (obp.data.code || (obp.data.error && obp.data.error.code))) || '';
+    if (/insufficient_funds|balance_insufficient/.test(code)) {
+      return { ok: false, error: 'Some of that is still clearing with Stripe -- new card charges take a few days to settle before they can be withdrawn. Try again in a couple of days.' };
+    }
+    return { ok: false, error: niceStripeV2(obp.data) };
+  }
   return { ok: true, status: obp.data.status };
 }
 
@@ -277,6 +326,43 @@ export async function handleConnectStripeRecipient(request, env, corsHeaders, or
     if (!fa) return json({ error: niceStripeV2(fas.data) }, 502, corsHeaders);
     const usd = (fa.balance && fa.balance.available && fa.balance.available.usd) || { value: 0 };
     return json({ cents: usd.value || 0 }, 200, corsHeaders);
+  }
+
+  // Diagnostic only: the full raw financial account object, plus whatever resources exist for
+  // crediting it from the platform's own classic balance, so the right one can be found by name
+  // instead of guessed.
+  if (action === 'fa-debug') {
+    if (!st.isAdmin) return json({ error: 'Not authorized' }, 403, corsHeaders);
+    const fas = await stripeGPFetch(env, '/v2/money_management/financial_accounts');
+    const fa = fas.ok && fas.data.data && fas.data.data[0];
+    const addrs = fa ? await stripeGPFetch(env, `/v2/money_management/financial_addresses?financial_account=${encodeURIComponent(fa.id)}`) : null;
+    const credits = await stripeGPFetch(env, '/v2/money_management/received_credits');
+    return json({ fa: fas.data, addrs: addrs && { status: addrs.status, data: addrs.data }, credits: { status: credits.status, data: credits.data } }, 200, corsHeaders);
+  }
+
+  // Diagnostic only: the platform's own CLASSIC Stripe balance (where a 'recipient'-path charge's
+  // money actually lands, since it's a plain PaymentIntent with no Stripe-Account header) -- this
+  // is a different pot of money from the Money Management financial account above, which nothing
+  // currently funds from it. Checking whether a withdraw's "insufficient funds" error is really
+  // about this gap, not about the GM's own account.
+  if (action === 'classic-balance') {
+    if (!st.isAdmin) return json({ error: 'Not authorized' }, 403, corsHeaders);
+    const r = await stripeFetch(env, '/balance');
+    if (!r.ok) return json({ error: niceStripe(r.data) }, 502, corsHeaders);
+    return json({ raw: r.data }, 200, corsHeaders);
+  }
+
+  // Diagnostic only: every individual charge's own real available_on from Stripe directly, oldest
+  // first, so an "earlier charges should be free by now" question can be checked against Stripe's
+  // actual per-transaction dates instead of whatever was last backfilled into D1.
+  if (action === 'balance-transactions') {
+    if (!st.isAdmin) return json({ error: 'Not authorized' }, 403, corsHeaders);
+    const r = await stripeFetch(env, '/balance_transactions?type=charge&limit=100');
+    if (!r.ok) return json({ error: niceStripe(r.data) }, 502, corsHeaders);
+    const list = (r.data.data || []).map((t) => ({
+      amount: t.amount, created: t.created, available_on: t.available_on, status: t.status, description: t.description,
+    })).sort((a, b) => a.created - b.created);
+    return json({ list }, 200, corsHeaders);
   }
 
   // Forward the platform's whole collected balance to the admin's own recipient account (an
@@ -381,26 +467,42 @@ function normalizeIntent(r) {
   // the same object a successful call would -- either way, normalize to one shape.
   const pi = (r.data && r.data.payment_intent) || r.data || {};
   const id = pi.id || null;
-  if (r.ok && pi.status === 'succeeded') return { ok: true, status: r.status, data: { status: 'paid', id } };
+  // Stripe's own real processing fee for this specific charge (what it actually took, not an
+  // estimate) -- only present when the caller asked for it via expand, see chargeStripe below.
+  const bt = pi.latest_charge && pi.latest_charge.balance_transaction;
+  const stripeFeeCents = bt && typeof bt.fee === 'number' ? bt.fee : null;
+  // When this specific charge's money stops being "pending" and becomes real, spendable balance
+  // at Stripe -- a unix-seconds timestamp, same field Stripe's own Balance Transactions use.
+  const availableOn = bt && typeof bt.available_on === 'number' ? bt.available_on : null;
+  if (r.ok && pi.status === 'succeeded') return { ok: true, status: r.status, data: { status: 'paid', id, stripeFeeCents, availableOn } };
   if (r.ok && (pi.status === 'processing' || pi.status === 'requires_action')) return { ok: true, status: r.status, data: { status: 'pending', id } };
   const err = r.data.error || {};
   return { ok: true, status: r.status, data: { status: 'failed', id, failure_message: err.message || (pi.last_payment_error && pi.last_payment_error.message) || 'Card declined' } };
 }
 
 // A direct charge: the connected account is the merchant of record, the platform takes feeUsd as
-// an application fee.
+// an application fee. For a 'recipient' GM (no connected account, feeUsd undefined), the charge
+// lands on the platform's own balance in full -- expanding the balance transaction here captures
+// Stripe's real fee on this exact charge, so the GM's share can be worked out from the real number
+// instead of an estimate (see recipientOwed in pay.js).
 export async function chargeStripe(env, account, customerId, pmId, amountUsd, feeUsd, metadata) {
-  const body = { amount: Math.round(amountUsd * 100), currency: 'usd', customer: customerId, payment_method: pmId, off_session: 'true', confirm: 'true' };
+  const body = {
+    amount: Math.round(amountUsd * 100), currency: 'usd', customer: customerId, payment_method: pmId, off_session: 'true', confirm: 'true',
+    'expand[0]': 'latest_charge.balance_transaction',
+  };
   if (feeUsd) body['application_fee_amount'] = Math.round(feeUsd * 100);
   Object.entries(metadata || {}).forEach(([k, v]) => { body[`metadata[${k}]`] = v; });
-  const r = await stripeFetch(env, '/payment_intents', { method: 'POST', body: form(body) }, account);
+  // charge_key is already unique per (mode, game, uid, session_ts) -- reusing it as Stripe's own
+  // Idempotency-Key means a retried or doubled-up request for the same session can never create
+  // a second real PaymentIntent, even if our own in-D1 claim were ever raced.
+  const r = await stripeFetch(env, '/payment_intents', { method: 'POST', body: form(body) }, account, metadata && metadata.charge_key);
   return normalizeIntent(r);
 }
 
 // Re-checks a PaymentIntent that was left "pending" (e.g. the Worker stopped mid-way) --
 // the Stripe-side mirror of reconcile()'s `whop(env, '/payments/${id}')` GET in pay.js.
 export async function getStripeIntent(env, account, paymentIntentId) {
-  const r = await stripeFetch(env, `/payment_intents/${encodeURIComponent(paymentIntentId)}`, {}, account);
+  const r = await stripeFetch(env, `/payment_intents/${encodeURIComponent(paymentIntentId)}?expand[0]=latest_charge.balance_transaction`, {}, account);
   return normalizeIntent(r);
 }
 
