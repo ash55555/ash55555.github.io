@@ -29,13 +29,15 @@
   body {
     margin: 0;
     min-height: 100vh;
-    background: radial-gradient(ellipse 120% 60% at 50% -10%, #2a1a4d 0%, var(--bg) 55%) fixed;
+    background: #000;
     color: var(--text);
     font-family: 'Nunito', sans-serif;
     line-height: 1.5;
   }
+  /* preview: hide the glowing orb backdrop so the page shows as plain black */
+  .ag-orbs, .gm-orbs, .cal-orbs { opacity: 0 !important; }
   h1, h2, h3 { font-family: 'Poppins', 'Segoe UI', sans-serif; font-weight: 800; line-height: 1.15; margin: 0 0 0.4em; }
-  .wrap { max-width: 1800px; margin: 0 auto; padding: 2em 2em 5em; }
+  .wrap { max-width: min(96vw, 2200px); margin: 0 auto; padding: 2em 2em 5em; }
 
   .top-bar {
     display: flex;
@@ -252,22 +254,25 @@
   .plan-best { display: flex; flex-wrap: wrap; gap: .4em; }
   .plan-best .pay-badge { cursor: pointer; }
   .plan-detail { margin-top: 1em; padding: .8em 1em; border-radius: 12px; background: var(--bg-panel-2); border: 1px solid var(--border); font-size: .85rem; min-height: 3em; }
-  .note-box { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 14px; padding: 1.3em 1.5em; margin-bottom: 2em; }
-  .note-box h2 { font-size: 1.2rem; display: flex; align-items: center; gap: .6em; flex-wrap: wrap; }
+  .note-box { background: var(--bg-panel); border: 1px solid var(--border); border-radius: 14px; padding: 1.8em 2em; margin-bottom: 2em; }
+  .note-box h2 { font-size: 1.4rem; display: flex; align-items: center; gap: .6em; flex-wrap: wrap; }
   .note-new { font-family: 'Nunito', sans-serif; font-size: .78rem; font-weight: 800; background: var(--danger); color: #fff; border-radius: 999px; padding: .15em .7em; }
-  .note-list { list-style: none; margin: .8em 0 0; padding: 0; display: grid; gap: .5em; max-height: 340px; overflow: auto; }
-  .note-item { display: grid; grid-template-columns: 88px 1fr auto; gap: .8em; align-items: start; padding: .7em .9em; border-radius: 10px; background: var(--bg-panel-2); border: 1px solid var(--border); font-size: .88rem; }
+  .note-list { list-style: none; margin: 1.1em 0 0; padding: 0; display: grid; gap: .8em; }
+  .note-item { position: relative; overflow: hidden; display: grid; grid-template-columns: 112px 1fr auto; gap: 1.1em; align-items: start; padding: 1.1em 1.4em 1.1em 1.7em; border-radius: 12px; background: var(--bg-panel-2); border: 1px solid var(--border); font-size: 1rem; }
+  .note-item:not(.unread) { opacity: .62; }
+  .note-item:not(.unread) .note-title { font-weight: 700; }
   .note-item.unread { border-color: rgba(242,184,79,.55); cursor: pointer; }
+  .note-item.unread::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--gold); }
   .note-item.has-game { cursor: pointer; }
   .note-item.has-game:hover { border-color: rgba(242,184,79,.35); }
-  .note-kind { font-size: .68rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; border-radius: 999px; padding: .25em .6em; text-align: center; background: rgba(155,109,255,.2); color: #cbb6ff; }
+  .note-kind { font-size: .76rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; border-radius: 999px; padding: .35em .8em; text-align: center; background: rgba(155,109,255,.2); color: #cbb6ff; }
   .note-kind.charge_failed, .note-kind.gave_up, .note-kind.unknown { background: rgba(224,85,111,.2); color: #ff9db0; }
   .note-kind.joined { background: rgba(127,217,154,.18); color: #7fd99a; }
   .note-kind.skipped_player, .note-kind.review, .note-kind.new_account { background: rgba(242,184,79,.18); color: #f2b84f; }
   .note-kind.left { background: rgba(242,184,79,.18); color: var(--gold); }
-  .note-title { font-weight: 800; }
-  .note-body { color: var(--text-muted); font-size: .82rem; white-space: pre-line; margin-top: .2em; }
-  .note-time { color: var(--text-muted); font-size: .75rem; white-space: nowrap; }
+  .note-title { font-weight: 800; font-size: 1.08rem; }
+  .note-body { color: var(--text-muted); font-size: .95rem; white-space: pre-line; margin-top: .3em; }
+  .note-time { color: var(--text-muted); font-size: .82rem; white-space: nowrap; }
   @media (max-width: 640px) { .note-item { grid-template-columns: 1fr; } }
   .pay-short { color: var(--danger); font-size: .74rem; font-weight: 700; }
   .pay-ok { color: var(--success); font-size: .74rem; font-weight: 700; }
@@ -5395,7 +5400,8 @@ body { background: #0b0716 !important; }
 .pay-gamebar.running { border-color: rgba(127,217,154,.55) !important; }
 .rb-session:hover, .note-item.has-game:hover, .camp-groups .pay-details:hover { border-color: rgba(110,231,247,.5) !important; }
 .rb-session.selected { border-color: var(--gold) !important; background: rgba(110,231,247,.1) !important; }
-.note-item.unread { border-color: rgba(110,231,247,.55) !important; }
+.note-item.unread { border-color: rgba(110,231,247,.55) !important; background: rgba(110,231,247,.1) !important; }
+.note-item.unread::before { background: #6ee7f7 !important; }
 .slot-badge { background: var(--gg-mix) !important; color: #fff !important; text-shadow: 0 1px 4px rgba(0,0,0,.35); box-shadow: none !important; }
 .slot-open-link:hover { background: var(--gg-mix) !important; color: #fff !important; border-color: transparent !important; }
 .camp-details > .add-slot > summary, .add-trigger { border-color: rgba(110,231,247,.5) !important; background: rgba(110,231,247,.06) !important; -webkit-backdrop-filter: blur(12px) !important; backdrop-filter: blur(12px) !important; }
