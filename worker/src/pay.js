@@ -391,8 +391,6 @@ export async function handlePay(request, env, corsHeaders, origin, action, sendE
   }
 
   if (action === 'admin/games') return await adminGames(env, cfg(env).mode, corsHeaders, actor);
-  if (action === 'admin/balance') return await adminBalance(env, corsHeaders);
-  if (action === 'admin/withdraw') return await adminWithdraw(env, body, corsHeaders, sendEmail);
   if (action === 'admin/charges') return await adminAllCharges(env, corsHeaders, actor);
   if (action === 'admin/stats') return await adminStats(env, corsHeaders, actor);
   if (action === 'admin/notifications') {
@@ -1057,45 +1055,6 @@ export async function readLedgerBalance(env, accountId) {
   // only the one literally labeled "usd", so nothing she's owed goes missing.
   const total = (d.balances || []).reduce((sum, b) => sum + (b.balance || 0) + (b.pending_balance || 0) + (b.reserve_balance || 0), 0);
   return { currency: (usd && usd.currency) || 'usd', balance, pending, reserve, withdrawable, total };
-}
-
-async function adminBalance(env, corsHeaders) {
-  const b = await readLedgerBalance(env, env.WHOP_COMPANY_ID);
-  if (b.error) return json({ error: b.error }, b.status, corsHeaders);
-  return json({
-    mode: 'live', ...b,
-    // what the withdraw pop-up needs: whether this page may withdraw by itself, and the usual cost and wait
-    withdrawReady: !!env.WHOP_WITHDRAW_API_KEY, fee: WITHDRAW_FEE, eta: WITHDRAW_ETA,
-  }, 200, corsHeaders);
-}
-
-// Withdrawing from the Finance tab. It uses its own key (WHOP_WITHDRAW_API_KEY) that can only withdraw to
-// Ash's saved payout method, apart from the balance-reading key and the charging key. The amount is read from
-// Whop again here, so it can only ever withdraw what the pop-up showed, and never more than is available.
-const MIN_WITHDRAW = 10;
-const WITHDRAW_FEE = 2.5; // Whop's usual cost for a standard bank payout
-const WITHDRAW_ETA = 'usually 1 to 5 business days, sometimes up to 10';
-async function adminWithdraw(env, body, corsHeaders, sendEmail) {
-  const key = env.WHOP_WITHDRAW_API_KEY;
-  if (!key) return json({ error: 'Withdrawing from this page is not switched on yet. Please use Whop to withdraw for now.' }, 409, corsHeaders);
-  const b = await readLedgerBalance(env, env.WHOP_COMPANY_ID);
-  if (b.error) return json({ error: b.error }, b.status, corsHeaders);
-  const asked = Math.round(Number(body.amount) * 100) / 100;
-  if (!(asked >= MIN_WITHDRAW)) return json({ error: `The smallest withdrawal is $${MIN_WITHDRAW}.` }, 400, corsHeaders);
-  if (Math.abs(asked - b.withdrawable) > 0.009) {
-    return json({ error: `Your balance just changed: $${b.withdrawable.toFixed(2)} is available now. Please open Withdraw again.`, withdrawable: b.withdrawable }, 409, corsHeaders);
-  }
-  // One request per amount per hour: a double click or a retry can never withdraw twice.
-  const idem = `withdraw-${env.WHOP_COMPANY_ID}-${Math.round(asked * 100)}-${new Date().toISOString().slice(0, 13)}`;
-  const res = await fetch('https://api.whop.com/api/v1/withdrawals', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'Idempotency-Key': idem },
-    body: JSON.stringify({ company_id: env.WHOP_COMPANY_ID, amount: asked, currency: b.currency || 'usd' }),
-  });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) return json({ error: whopErrorText(data) || 'Whop did not accept the withdrawal. Nothing was withdrawn.' }, 502, corsHeaders);
-  await notify(env, sendEmail, cfg(env).mode, 'withdrawal', '', 'Withdrawal started', `A withdrawal of $${asked.toFixed(2)} was started from your Finance tab. It usually reaches your bank in ${WITHDRAW_ETA}.`);
-  return json({ ok: true, amount: asked, status: (data && data.status) || null, fee: WITHDRAW_FEE, eta: WITHDRAW_ETA }, 200, corsHeaders);
 }
 
 // Every charge across every game in one list, for the admin Finance tab —
