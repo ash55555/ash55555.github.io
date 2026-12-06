@@ -182,6 +182,8 @@
   .gmf-badge.ready { color: #7fd99a; border-color: rgba(127,217,154,.6); background: rgba(127,217,154,.12); }
   .gmf-badge.review { color: #8fe0ff; border-color: rgba(143,224,255,.6); background: rgba(143,224,255,.1); }
   .gmf-badge.rejected { color: #ff9db0; border-color: rgba(255,157,176,.6); background: rgba(255,157,176,.1); }
+  .gmf-country-input { width: 100%; max-width: 320px; font: inherit; padding: .65em .9em; border-radius: 10px; }
+  .gmf-country-input option { background: #0b0518; color: #fff; }
   .ag-link-row { display: flex; gap: .6em; flex-wrap: wrap; align-items: center; margin-top: .8em; }
   .gm-qr-more { margin-top: 1em; border-top: 1px solid rgba(255,255,255,.14); padding-top: .8em; }
   .gm-qr-more summary { cursor: pointer; font-weight: 600; display: inline-block; list-style: none; }
@@ -296,12 +298,23 @@
   .fs-chart { position: relative; background: var(--bg-panel-2); border: 1px solid var(--border); border-radius: 16px; padding: 1em 1.1em .7em; }
   .fs-chart h3 { margin: 0 0 .1em; font-size: 1.05rem; }
   .fs-chart .pay-muted { margin: 0 0 .6em; }
+  .fs-chart-head { display: flex; align-items: center; justify-content: space-between; gap: .6em; flex-wrap: wrap; }
+  .fs-chart-head h3 { margin: 0; }
+  .fs-ranges-sm { padding: .15em; }
+  .fs-unit { font: inherit; font-weight: 800; font-size: .7rem; color: var(--text-muted); background: transparent; border: 0; border-radius: 999px; padding: .25em .75em; cursor: pointer; transition: background .15s ease, color .15s ease; }
+  .fs-unit:hover { color: var(--text); }
+  .fs-unit.on { background: var(--gold); color: #1a1230; box-shadow: 0 0 16px rgba(242,184,79,.35); }
+  .gmf-platform-line { margin: .9em 0 1.1em; padding: .65em 1em; border-radius: 10px; background: rgba(255,255,255,.03); border: 1px solid var(--border); }
+  .gmf-platform-row { display: flex; align-items: center; gap: .5em; flex-wrap: wrap; font-size: .85rem; }
   .fs-svg { width: 100%; height: auto; display: block; overflow: visible; }
   .fs-grid { stroke: rgba(255,255,255,.08); stroke-width: 1; }
   .fs-axis { fill: var(--text-muted); font-size: 11px; font-family: 'Nunito', sans-serif; }
   .fs-tip { position: absolute; z-index: 5; pointer-events: none; background: rgba(14,9,28,.95); border: 1px solid rgba(242,184,79,.5); border-radius: 10px; padding: .45em .7em; font-size: .8rem; box-shadow: 0 8px 22px rgba(0,0,0,.5); white-space: nowrap; transform: translate(-50%, -110%); opacity: 0; transition: opacity .1s ease; }
   .fs-tip b { color: var(--gold); }
   .fs-empty { position: absolute; inset: 3.4em 1em 2.2em; display: grid; place-items: center; color: var(--text-muted); font-size: .85rem; pointer-events: none; }
+  .fs-legend { display: flex; gap: 1.2em; margin-bottom: .5em; font-size: .78rem; color: var(--text-muted); }
+  .fs-legend span { display: inline-flex; align-items: center; gap: .4em; }
+  .fs-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
 
   .btn {
     display: inline-flex;
@@ -892,13 +905,11 @@ body.pc-open { overflow: hidden; }
         <h2>💳 Getting paid (Stripe)</h2>
         <p class="note">For brand-new campaigns only -- your existing tables keep working untouched. Ash Tabletop charges players for you and keeps your share waiting as a balance, same as a normal account. Once you are owed $25 or more, withdraw it straight to your own bank, in your own currency, whenever you want. You confirm who you are and add your bank details on Stripe's secure pages -- we never see them.</p>
         <div id="gmf-stripe-gp-card" class="gmf-card"><p class="pay-muted">Loading...</p></div>
+        <div class="gmf-platform-line" id="gmf-platform-box" hidden>
+          <div id="gmf-platform-card"></div>
+          <p class="slot-status" id="gmf-platform-status"></p>
+        </div>
         <p class="slot-status" id="gmf-stripe-gp-status"></p>
-      </div>
-      <div class="pay-box" id="gmf-platform-box" style="margin-bottom:1.4em;" hidden>
-        <h2>📥 Other GMs' fees (Stripe)</h2>
-        <p class="note">Ash Tabletop's 5% from every other GM's Stripe sessions collects here first, before it can go anywhere. Press the button to send the whole amount straight into your own account above, the same account your own session earnings already use.</p>
-        <div id="gmf-platform-card" class="gmf-card"><p class="pay-muted">Loading...</p></div>
-        <p class="slot-status" id="gmf-platform-status"></p>
       </div>
     </div>
 
@@ -957,7 +968,17 @@ body.pc-open { overflow: hidden; }
         <div class="fs-tiles" id="fs-tiles"></div>
         <div class="fs-charts">
           <div class="fs-chart" id="fs-players"><h3>Players</h3><p class="pay-muted">How many different players had a seat at your tables.</p><div id="fs-players-svg"></div><div class="fs-tip"></div></div>
-          <div class="fs-chart" id="fs-income"><h3>Income</h3><p class="pay-muted">Money from played sessions, before payment processing fees.</p><div id="fs-income-svg"></div><div class="fs-tip"></div></div>
+          <div class="fs-chart" id="fs-income">
+            <div class="fs-chart-head">
+              <h3>Income</h3>
+              <div class="fs-ranges fs-ranges-sm" id="fs-income-unit" role="group" aria-label="Show income by">
+                <button type="button" class="fs-unit on" data-u="day">Daily</button>
+                <button type="button" class="fs-unit" data-u="week">Weekly</button>
+              </div>
+            </div>
+            <p class="pay-muted">Money from played sessions, before payment processing fees.</p>
+            <div id="fs-income-svg"></div><div class="fs-tip"></div>
+          </div>
         </div>
       </div>
 
@@ -3351,6 +3372,7 @@ window.AshSlots = (function () {
   // ---------------------------------------------------------------- players and income charts
   var fsData = null;
   var fsRange = 'month';
+  var fsIncomeUnit = 'day'; // 'day' or 'week' -- which bucket size the Income chart (only) draws at
   var HOUR = 3600000, DAYMS = 86400000;
 
   function fsFloor(d, unit) {
@@ -3396,6 +3418,14 @@ window.AshSlots = (function () {
     }
     return { unit: unit, list: out };
   }
+  // Re-buckets an already-chosen date span at a different unit, so the Income chart can show
+  // weekly bars while the rest of the section (and the tiles' own totals) keep working as before.
+  function fsBucketsBetween(start, end, unit) {
+    var from = fsFloor(start, unit);
+    var out = [];
+    for (var t = new Date(from); t < end; t = fsAdd(t, unit, 1)) out.push({ start: new Date(t), end: fsAdd(t, unit, 1) });
+    return out;
+  }
   function fsLabel(d, unit, long) {
     if (unit === 'hour') return d.toLocaleTimeString(undefined, { hour: 'numeric' }) + (long ? ', ' + d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '');
     if (unit === 'month') return d.toLocaleDateString(undefined, long ? { month: 'long', year: 'numeric' } : { month: 'short' });
@@ -3420,15 +3450,26 @@ window.AshSlots = (function () {
     return Object.keys(seen).length;
   }
 
-  function fsDraw(kind, mount, values, buckets, unit, fmt, color) {
+  // stackValues (admin-only, Income chart only): the other Game Masters' own total, per bucket --
+  // drawn as a second, orange band sitting ABOVE the green line, from the green line's own height
+  // up to the combined total, so it reads as "this much more, on top of mine" rather than a chart
+  // of its own.
+  function fsDraw(kind, mount, values, buckets, unit, fmt, color, stackValues, stackColor) {
     var W = 560, H = 230, L = 38, R = 10, T = 12, B = 26;
     var iw = W - L - R, ih = H - T - B;
-    var max = fsNice(Math.max.apply(null, values.concat([0])));
+    var combined = stackValues ? values.map(function (v, i) { return v + (stackValues[i] || 0); }) : values;
+    var max = fsNice(Math.max.apply(null, combined.concat([0])));
     var n = values.length;
     var step = n > 1 ? iw / (n - 1) : iw;
     var gid = 'g-' + kind;
+    var gid2 = gid + '-other';
+    // Income draws as bars day-by-day, but a weekly view reads more like a trend to follow than a
+    // bar per bucket to compare, so it switches to the same glowing line/area style Players uses.
+    var bars = kind === 'income' && unit !== 'week';
     var svg = '<svg class="fs-svg" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" data-kind="' + kind + '">';
-    svg += '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + color + '" stop-opacity=".55"/><stop offset="1" stop-color="' + color + '" stop-opacity=".02"/></linearGradient></defs>';
+    svg += '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + color + '" stop-opacity=".55"/><stop offset="1" stop-color="' + color + '" stop-opacity=".02"/></linearGradient>';
+    if (stackValues) svg += '<linearGradient id="' + gid2 + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + stackColor + '" stop-opacity=".55"/><stop offset="1" stop-color="' + stackColor + '" stop-opacity=".1"/></linearGradient>';
+    svg += '</defs>';
     var ticks = 1;
     [4, 5, 2, 3].some(function (t) { if (max / t === Math.round(max / t)) { ticks = t; return true; } return false; });
     for (var k = 0; k <= ticks; k++) {
@@ -3438,28 +3479,48 @@ window.AshSlots = (function () {
     }
     var every = Math.ceil(n / 6);
     for (var i = 0; i < n; i++) {
-      var x = kind === 'income' ? L + (iw / n) * (i + 0.5) : L + (n > 1 ? step * i : iw / 2);
+      var x = bars ? L + (iw / n) * (i + 0.5) : L + (n > 1 ? step * i : iw / 2);
       if (i % every === 0) svg += '<text class="fs-axis" x="' + x + '" y="' + (H - 6) + '" text-anchor="middle">' + fsLabel(buckets[i].start, unit, false) + '</text>';
     }
-    if (kind === 'income') {
+    if (bars) {
       var bw = Math.max(3, Math.min(34, (iw / n) * 0.62));
       values.forEach(function (v, i) {
         var h = ih * v / max;
         var x = L + (iw / n) * (i + 0.5) - bw / 2;
+        var other = stackValues ? stackValues[i] || 0 : 0;
+        if (other > 0) {
+          var hOther = ih * other / max;
+          svg += '<rect x="' + x + '" y="' + (T + ih - h - hOther) + '" width="' + bw + '" height="' + Math.max(2, hOther) + '" rx="' + Math.min(6, bw / 2) + '" fill="url(#' + gid2 + ')" stroke="' + stackColor + '" stroke-width="1.5"/>';
+        }
         if (v > 0) svg += '<rect x="' + x + '" y="' + (T + ih - h) + '" width="' + bw + '" height="' + Math.max(2, h) + '" rx="' + Math.min(6, bw / 2) + '" fill="url(#' + gid + ')" stroke="' + color + '" stroke-width="1.5"/>';
-        else svg += '<rect x="' + x + '" y="' + (T + ih - 2) + '" width="' + bw + '" height="2" rx="1" fill="rgba(255,255,255,.12)"/>';
+        else if (!other) svg += '<rect x="' + x + '" y="' + (T + ih - 2) + '" width="' + bw + '" height="2" rx="1" fill="rgba(255,255,255,.12)"/>';
       });
     } else {
       var pts = values.map(function (v, i) { return [L + (n > 1 ? step * i : iw / 2), T + ih - ih * v / max]; });
       var line = pts.map(function (p, i) { return (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1); }).join(' ');
+      // Own area, solid down to the baseline -- drawn first, so a stacked "other GMs" band always
+      // sits cleanly above it instead of two translucent fills overlapping into a muddy third color.
       svg += '<path d="' + line + ' L' + pts[pts.length - 1][0] + ' ' + (T + ih) + ' L' + pts[0][0] + ' ' + (T + ih) + ' Z" fill="url(#' + gid + ')"/>';
+      if (stackValues) {
+        var ptsOther = combined.map(function (v, i) { return [L + (n > 1 ? step * i : iw / 2), T + ih - ih * v / max]; });
+        var lineOther = ptsOther.map(function (p, i) { return (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1); }).join(' ');
+        // The "other GMs" band is only the sliver between the two curves -- traced along the
+        // combined line, then straight back along the own line in reverse, not a second
+        // full-height fill (which is what blended the two colors together before).
+        var bandBack = pts.slice().reverse().map(function (p) { return 'L' + p[0].toFixed(1) + ' ' + p[1].toFixed(1); }).join(' ');
+        svg += '<path d="' + lineOther + ' ' + bandBack + ' Z" fill="url(#' + gid2 + ')"/>';
+        svg += '<path d="' + lineOther + '" fill="none" stroke="' + stackColor + '" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" style="filter: drop-shadow(0 0 5px ' + stackColor + ')"/>';
+      }
       svg += '<path d="' + line + '" fill="none" stroke="' + color + '" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" style="filter: drop-shadow(0 0 6px ' + color + ')"/>';
       if (n <= 40) pts.forEach(function (p) { svg += '<circle cx="' + p[0] + '" cy="' + p[1] + '" r="3" fill="#1a1230" stroke="' + color + '" stroke-width="2"/>'; });
     }
     svg += '<line class="fs-cursor" x1="0" x2="0" y1="' + T + '" y2="' + (T + ih) + '" stroke="' + color + '" stroke-width="1" stroke-dasharray="4 4" opacity="0"/>';
     svg += '</svg>';
-    mount.innerHTML = svg;
-    if (!values.some(function (v) { return v > 0; })) {
+    var legendHtml = stackValues
+      ? '<div class="fs-legend"><span><i style="background:' + color + '"></i>Your sessions</span><span><i style="background:' + stackColor + '"></i>From other GMs</span></div>'
+      : '';
+    mount.innerHTML = legendHtml + svg;
+    if (!combined.some(function (v) { return v > 0; })) {
       var empty = document.createElement('div');
       empty.className = 'fs-empty';
       empty.textContent = 'Nothing here yet for this period.';
@@ -3473,13 +3534,14 @@ window.AshSlots = (function () {
     el.addEventListener('mousemove', function (e) {
       var r = el.getBoundingClientRect();
       var vx = (e.clientX - r.left) / r.width * W;
-      var idx = kind === 'income' ? Math.floor((vx - L) / (iw / n)) : Math.round((vx - L) / (n > 1 ? step : iw));
+      var idx = bars ? Math.floor((vx - L) / (iw / n)) : Math.round((vx - L) / (n > 1 ? step : iw));
       idx = Math.max(0, Math.min(n - 1, idx));
-      var cx = kind === 'income' ? L + (iw / n) * (idx + 0.5) : L + (n > 1 ? step * idx : iw / 2);
+      var cx = bars ? L + (iw / n) * (idx + 0.5) : L + (n > 1 ? step * idx : iw / 2);
       cursor.setAttribute('x1', cx); cursor.setAttribute('x2', cx); cursor.setAttribute('opacity', '.8');
-      var yv = T + ih - ih * values[idx] / max;
+      var yv = T + ih - ih * combined[idx] / max;
       var br = box.getBoundingClientRect();
-      tip.innerHTML = fsLabel(buckets[idx].start, unit, true) + '<br><b>' + fmt(values[idx]) + '</b>';
+      tip.innerHTML = fsLabel(buckets[idx].start, unit, true) + '<br><b>' + fmt(values[idx]) + '</b>' +
+        (stackValues ? ' <span style="color:' + stackColor + '">+ ' + fmt(stackValues[idx] || 0) + ' other GMs</span>' : '');
       tip.style.left = (r.left - br.left + cx / W * r.width) + 'px';
       tip.style.top = (r.top - br.top + yv / H * r.height) + 'px';
       tip.style.opacity = 1;
@@ -3497,12 +3559,26 @@ window.AshSlots = (function () {
     var now = Date.now();
     var start = b.list[0].start.getTime();
     var players = b.list.map(function (x) { return fsActiveAt(Math.min(x.end.getTime(), now) - 1); });
-    var income = b.list.map(function (x) {
+    var incomeUnit = fsIncomeUnit === 'week' ? 'week' : b.unit;
+    var incomeBuckets = incomeUnit === b.unit ? b.list : fsBucketsBetween(b.list[0].start, b.list[b.list.length - 1].end, incomeUnit);
+    var income = incomeBuckets.map(function (x) {
       var sum = 0, s = x.start.getTime(), e = x.end.getTime();
       fsData.charges.forEach(function (c) { var t = new Date(c.ts).getTime(); if (t >= s && t < e && t <= now) sum += c.net; });
       return Math.round(sum * 100) / 100;
     });
-    var total = income.reduce(function (a, v) { return a + v; }, 0);
+    // Admin-only, and only ever present alongside her own Income line (see otherGmsIncome in
+    // adminStats): the platform's 5% cut of every other GM's session, bucketed the same way, so the
+    // chart can stack it on top of her own line instead of showing it as a graph of its own.
+    var otherIncome = fsData.otherGmsIncome ? incomeBuckets.map(function (x) {
+      var sum = 0, s = x.start.getTime(), e = x.end.getTime();
+      fsData.otherGmsIncome.forEach(function (c) { var t = new Date(c.ts).getTime(); if (t >= s && t < e && t <= now) sum += c.net; });
+      return Math.round(sum * 100) / 100;
+    }) : null;
+    // The Income tile's own total is independent of chart bucketing, so switching Daily/Weekly
+    // never nudges the headline number even if week buckets spill a little before/after the span.
+    var total = 0;
+    fsData.charges.forEach(function (c) { var t = new Date(c.ts).getTime(); if (t >= start && t <= now) total += c.net; });
+    total = Math.round(total * 100) / 100;
     var sessions = 0;
     fsData.charges.forEach(function (c) { var t = new Date(c.ts).getTime(); if (t >= start && t <= now && c.net > 0) sessions++; });
     var firstJoin = {};
@@ -3521,7 +3597,7 @@ window.AshSlots = (function () {
     var moneyFmt = function (v, axis) { return axis ? (v >= 1000 ? '$' + (v / 1000) + 'k' : '$' + Math.round(v * 100) / 100) : money(v); };
     var countFmt = function (v, axis) { return axis ? String(Math.round(v)) : v + (v === 1 ? ' player' : ' players'); };
     fsDraw('players', document.getElementById('fs-players-svg'), players, b.list, b.unit, countFmt, '#b79cff');
-    fsDraw('income', document.getElementById('fs-income-svg'), income, b.list, b.unit, moneyFmt, '#7fd99a');
+    fsDraw('income', document.getElementById('fs-income-svg'), income, incomeBuckets, incomeUnit, moneyFmt, '#7fd99a', otherIncome, '#ffa94d');
   }
 
   function loadStats() {
@@ -3542,6 +3618,13 @@ window.AshSlots = (function () {
     if (!btn) return;
     fsRange = btn.dataset.r;
     Array.prototype.forEach.call(document.querySelectorAll('.fs-range'), function (x) { x.classList.toggle('on', x === btn); });
+    renderStats();
+  });
+  document.getElementById('fs-income-unit').addEventListener('click', function (e) {
+    var btn = e.target.closest('.fs-unit');
+    if (!btn) return;
+    fsIncomeUnit = btn.dataset.u;
+    Array.prototype.forEach.call(document.querySelectorAll('#fs-income-unit .fs-unit'), function (x) { x.classList.toggle('on', x === btn); });
     renderStats();
   });
 
@@ -4645,9 +4728,10 @@ window.AshSlots = (function () {
         var finAdmin = document.querySelector('.me-panel[data-panel="finance"]');
         var gmfAdmin = document.querySelector('.me-panel[data-panel="gmfinance"]');
         var stripeGpBoxAdmin = document.getElementById('gmf-stripe-gp-box');
+        // Lives inside gmf-stripe-gp-box now (a small line, not its own card), so it moves along
+        // with that box automatically -- only its own hidden flag needs clearing, admin-only.
         var platformBoxAdmin = document.getElementById('gmf-platform-box');
         if (finAdmin && stripeGpBoxAdmin) finAdmin.insertBefore(stripeGpBoxAdmin, finAdmin.firstChild);
-        if (finAdmin && platformBoxAdmin) finAdmin.insertBefore(platformBoxAdmin, stripeGpBoxAdmin ? stripeGpBoxAdmin.nextSibling : finAdmin.firstChild);
         if (gmfAdmin) gmfAdmin.remove();
         if (platformBoxAdmin) platformBoxAdmin.hidden = false;
         if (window.AshGmFinanceStripeGPInit) window.AshGmFinanceStripeGPInit(finAdmin);
@@ -4674,6 +4758,50 @@ window.AshSlots = (function () {
   if (!panel) return;
   var BASE = 'https://ash-tabletop-announcements.ash-tabletop.workers.dev/connect-stripe-recipient/';
   var PAY_BASE = 'https://ash-tabletop-announcements.ash-tabletop.workers.dev/stripe-recipient-pay/';
+  // [code, name] pairs for the country picker, sorted by name below -- a plain 2-letter list, not
+  // tied to whichever countries Stripe happens to support today (Stripe itself is the one that
+  // rejects an unsupported one later, same as the old free-text box already let it do).
+  var COUNTRIES = [
+    ['AF', 'Afghanistan'], ['AL', 'Albania'], ['DZ', 'Algeria'], ['AD', 'Andorra'], ['AO', 'Angola'],
+    ['AG', 'Antigua and Barbuda'], ['AR', 'Argentina'], ['AM', 'Armenia'], ['AU', 'Australia'], ['AT', 'Austria'],
+    ['AZ', 'Azerbaijan'], ['BS', 'Bahamas'], ['BH', 'Bahrain'], ['BD', 'Bangladesh'], ['BB', 'Barbados'],
+    ['BY', 'Belarus'], ['BE', 'Belgium'], ['BZ', 'Belize'], ['BJ', 'Benin'], ['BT', 'Bhutan'],
+    ['BO', 'Bolivia'], ['BA', 'Bosnia and Herzegovina'], ['BW', 'Botswana'], ['BR', 'Brazil'], ['BN', 'Brunei'],
+    ['BG', 'Bulgaria'], ['BF', 'Burkina Faso'], ['BI', 'Burundi'], ['CV', 'Cabo Verde'], ['KH', 'Cambodia'],
+    ['CM', 'Cameroon'], ['CA', 'Canada'], ['CF', 'Central African Republic'], ['TD', 'Chad'], ['CL', 'Chile'],
+    ['CN', 'China'], ['CO', 'Colombia'], ['KM', 'Comoros'], ['CG', 'Congo (Republic)'], ['CD', 'Congo (DRC)'],
+    ['CR', 'Costa Rica'], ['CI', 'Côte d’Ivoire'], ['HR', 'Croatia'], ['CU', 'Cuba'], ['CY', 'Cyprus'],
+    ['CZ', 'Czechia'], ['DK', 'Denmark'], ['DJ', 'Djibouti'], ['DM', 'Dominica'], ['DO', 'Dominican Republic'],
+    ['EC', 'Ecuador'], ['EG', 'Egypt'], ['SV', 'El Salvador'], ['GQ', 'Equatorial Guinea'], ['ER', 'Eritrea'],
+    ['EE', 'Estonia'], ['SZ', 'Eswatini'], ['ET', 'Ethiopia'], ['FJ', 'Fiji'], ['FI', 'Finland'],
+    ['FR', 'France'], ['GA', 'Gabon'], ['GM', 'Gambia'], ['GE', 'Georgia'], ['DE', 'Germany'],
+    ['GH', 'Ghana'], ['GR', 'Greece'], ['GD', 'Grenada'], ['GT', 'Guatemala'], ['GN', 'Guinea'],
+    ['GW', 'Guinea-Bissau'], ['GY', 'Guyana'], ['HT', 'Haiti'], ['HN', 'Honduras'], ['HU', 'Hungary'],
+    ['IS', 'Iceland'], ['IN', 'India'], ['ID', 'Indonesia'], ['IR', 'Iran'], ['IQ', 'Iraq'],
+    ['IE', 'Ireland'], ['IL', 'Israel'], ['IT', 'Italy'], ['JM', 'Jamaica'], ['JP', 'Japan'],
+    ['JO', 'Jordan'], ['KZ', 'Kazakhstan'], ['KE', 'Kenya'], ['KI', 'Kiribati'], ['KP', 'North Korea'],
+    ['KR', 'South Korea'], ['KW', 'Kuwait'], ['KG', 'Kyrgyzstan'], ['LA', 'Laos'], ['LV', 'Latvia'],
+    ['LB', 'Lebanon'], ['LS', 'Lesotho'], ['LR', 'Liberia'], ['LY', 'Libya'], ['LI', 'Liechtenstein'],
+    ['LT', 'Lithuania'], ['LU', 'Luxembourg'], ['MG', 'Madagascar'], ['MW', 'Malawi'], ['MY', 'Malaysia'],
+    ['MV', 'Maldives'], ['ML', 'Mali'], ['MT', 'Malta'], ['MH', 'Marshall Islands'], ['MR', 'Mauritania'],
+    ['MU', 'Mauritius'], ['MX', 'Mexico'], ['FM', 'Micronesia'], ['MD', 'Moldova'], ['MC', 'Monaco'],
+    ['MN', 'Mongolia'], ['ME', 'Montenegro'], ['MA', 'Morocco'], ['MZ', 'Mozambique'], ['MM', 'Myanmar'],
+    ['NA', 'Namibia'], ['NR', 'Nauru'], ['NP', 'Nepal'], ['NL', 'Netherlands'], ['NZ', 'New Zealand'],
+    ['NI', 'Nicaragua'], ['NE', 'Niger'], ['NG', 'Nigeria'], ['MK', 'North Macedonia'], ['NO', 'Norway'],
+    ['OM', 'Oman'], ['PK', 'Pakistan'], ['PW', 'Palau'], ['PA', 'Panama'], ['PG', 'Papua New Guinea'],
+    ['PY', 'Paraguay'], ['PE', 'Peru'], ['PH', 'Philippines'], ['PL', 'Poland'], ['PT', 'Portugal'],
+    ['QA', 'Qatar'], ['RO', 'Romania'], ['RU', 'Russia'], ['RW', 'Rwanda'], ['KN', 'Saint Kitts and Nevis'],
+    ['LC', 'Saint Lucia'], ['VC', 'Saint Vincent and the Grenadines'], ['WS', 'Samoa'], ['SM', 'San Marino'], ['ST', 'Sao Tome and Principe'],
+    ['SA', 'Saudi Arabia'], ['SN', 'Senegal'], ['RS', 'Serbia'], ['SC', 'Seychelles'], ['SL', 'Sierra Leone'],
+    ['SG', 'Singapore'], ['SK', 'Slovakia'], ['SI', 'Slovenia'], ['SB', 'Solomon Islands'], ['SO', 'Somalia'],
+    ['ZA', 'South Africa'], ['SS', 'South Sudan'], ['ES', 'Spain'], ['LK', 'Sri Lanka'], ['SD', 'Sudan'],
+    ['SR', 'Suriname'], ['SE', 'Sweden'], ['CH', 'Switzerland'], ['SY', 'Syria'], ['TW', 'Taiwan'],
+    ['TJ', 'Tajikistan'], ['TZ', 'Tanzania'], ['TH', 'Thailand'], ['TL', 'Timor-Leste'], ['TG', 'Togo'],
+    ['TO', 'Tonga'], ['TT', 'Trinidad and Tobago'], ['TN', 'Tunisia'], ['TR', 'Turkey'], ['TM', 'Turkmenistan'],
+    ['TV', 'Tuvalu'], ['UG', 'Uganda'], ['UA', 'Ukraine'], ['AE', 'United Arab Emirates'], ['GB', 'United Kingdom'],
+    ['US', 'United States'], ['UY', 'Uruguay'], ['UZ', 'Uzbekistan'], ['VU', 'Vanuatu'], ['VA', 'Vatican City'],
+    ['VE', 'Venezuela'], ['VN', 'Vietnam'], ['YE', 'Yemen'], ['ZM', 'Zambia'], ['ZW', 'Zimbabwe'],
+  ].sort(function (a, b) { return a[1].localeCompare(b[1]); });
   window.AshGmFinanceStripeGPInit = function (host) {
     panel = host;
     new MutationObserver(function () { if (!host.hidden) load(); }).observe(host, { attributes: true, attributeFilter: ['hidden'] });
@@ -4784,14 +4912,21 @@ window.AshSlots = (function () {
     text.textContent = 'Tell us your country, then Stripe will ask for your name and your local bank details directly -- we never see them.';
     var countryRow = el('div', 'gmf-country-row');
     countryRow.style.margin = '.6em 0';
-    var countryInput = document.createElement('input');
-    countryInput.type = 'text'; countryInput.maxLength = 2; countryInput.placeholder = 'Country code (e.g. MA, FR, BR)';
+    var countryInput = document.createElement('select');
     countryInput.className = 'gmf-country-input';
+    var placeholderOpt = document.createElement('option');
+    placeholderOpt.value = ''; placeholderOpt.textContent = 'Choose your country'; placeholderOpt.disabled = true; placeholderOpt.selected = true;
+    countryInput.appendChild(placeholderOpt);
+    COUNTRIES.forEach(function (c) {
+      var opt = document.createElement('option');
+      opt.value = c[0]; opt.textContent = c[1];
+      countryInput.appendChild(opt);
+    });
     countryRow.appendChild(countryInput);
     primary.textContent = 'Verify and add my bank details';
     primary.addEventListener('click', function () {
       var country = (countryInput.value || '').trim().toUpperCase();
-      if (country.length !== 2) { status.textContent = 'Enter your 2-letter country code first.'; status.className = 'slot-status error'; return; }
+      if (country.length !== 2) { status.textContent = 'Choose your country first.'; status.className = 'slot-status error'; return; }
       go('start', primary, { country: country });
     });
     btns.appendChild(primary);
@@ -4808,8 +4943,9 @@ window.AshSlots = (function () {
 <script>
 // Admin-only: the platform's own collected 5% from every other GM's Stripe sessions. It lands in
 // Ash Tabletop's own Stripe balance first (Stripe's own rules leave no way around that one hop),
-// and this box moves it straight on into the admin's own payout account above with one button, so
-// it never just sits there.
+// but moving it from there into her own balance above is a 5-minute cron now (autoForwardPlatformFees
+// in stripe.js, called from scheduled() in index.js), not a button -- this is just an FYI line under
+// that balance, not its own card, and nothing here is ever clicked.
 (function () {
   var panel = document.querySelector('.me-panel[data-panel="finance"]');
   var BASE = 'https://ash-tabletop-announcements.ash-tabletop.workers.dev/connect-stripe-recipient/';
@@ -4830,27 +4966,11 @@ window.AshSlots = (function () {
   function money(cents) { return '$' + (cents / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function draw(cents) {
     card.innerHTML = '';
-    var title = el('h3'), text = el('p', 'pay-muted');
-    if (!cents) {
-      title.textContent = money(0) + ' waiting';
-      text.textContent = 'Nothing collected from other GMs yet.';
-      card.append(title, text);
-      return;
-    }
-    title.textContent = money(cents) + ' waiting';
-    text.textContent = 'Collected from other GMs’ sessions, not yet sent to you.';
-    var btns = el('div', 'gmf-btns');
-    var primary = el('button', 'btn btn-primary', 'Send it all to my account'); primary.type = 'button';
-    primary.addEventListener('click', function () {
-      primary.disabled = true; status.textContent = 'Sending...'; status.className = 'slot-status';
-      call('platform-forward').then(function () {
-        status.textContent = 'Sent. It will reach your bank the same way your own session earnings do.';
-        status.className = 'slot-status';
-        load();
-      }).catch(function (e) { status.textContent = e.message; status.className = 'slot-status error'; primary.disabled = false; });
-    });
-    btns.appendChild(primary);
-    card.append(title, text, btns);
+    var row = el('div', 'gmf-platform-row');
+    row.append(el('span', 'pay-muted', 'From other GMs’ sessions: '));
+    row.append(el('b', null, money(cents || 0)));
+    row.append(el('span', 'pay-muted', cents ? ' — on its way into your balance above, automatically.' : ' — added to your balance above automatically, as it comes in.'));
+    card.append(row);
   }
   function load() {
     status.textContent = ''; status.className = 'slot-status';
@@ -5436,7 +5556,7 @@ input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="r
 .me-rail-btn.active svg { color: #fff !important; }
 
 /* finance, charts, calendar, the player drawer */
-.fs-range.on { background: var(--gg-mix) !important; color: #fff !important; }
+.fs-range.on, .fs-unit.on { background: var(--gg-mix) !important; color: #fff !important; }
 .fs-ranges { background: rgba(14,9,32,.4) !important; border-color: var(--gg-line) !important; }
 .pc, .gm-card, .gm-modal-box, .rb-menu, .pm { background: var(--gg-fill) !important; border: var(--gg-edge) !important; box-shadow: var(--gg-shine) !important; -webkit-backdrop-filter: var(--gg-blur) !important; backdrop-filter: var(--gg-blur) !important; }
 .cal-stage { --gl-fill: rgba(110,231,247,.08); --gl-edge: 1px solid rgba(255,255,255,.16); --gl-shine: inset 0 1.5px 0 rgba(255,255,255,.2); --gl-blur: blur(18px); --mix: var(--gg-mix); }

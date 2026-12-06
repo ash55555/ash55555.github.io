@@ -12,10 +12,10 @@
 // CHARGING_MODE (off|dry|on) is the kill switch for the timer.
 
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import { actorFor, loadOwners, inScope, slotToUtc } from './owner.js';
+import { actorFor, loadOwners, inScope, slotToUtc, slugOfKey } from './owner.js';
 import { gmPayoutAccount } from './connect.js';
 import { gmStatus } from './gm.js';
-import { gmStripePayoutAccount, gmStripeRecipientPayoutAccount, forwardToRecipient, chargeStripe, refundStripe, stripeFetch, cfgStripe, getStripeIntent } from './stripe.js';
+import { gmStripeRecipientPayoutAccount, forwardToRecipient, chargeStripe, refundStripe, stripeFetch, cfgStripe, getStripeIntent } from './stripe.js';
 
 const FIREBASE_JWKS_URL =
   'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
@@ -526,24 +526,15 @@ export async function handlePay(request, env, corsHeaders, origin, action, sendE
 // Where a game's money goes: Ash's own Whop account for her games, and for another Game Master the account they set up
 // under Ash Tabletop, but only once Whop says it is ready. Null means nobody can book or be charged for that table yet.
 async function accountFor(env, game) {
-  // On the Stripe side Ash is not special-cased: her own new campaigns route to her own
-  // connected account, same as any other Game Master (the platform account belongs to
-  // whoever set up Stripe for Ash Tabletop, not to her).
-  if (game.provider === 'stripe') return await gmStripePayoutAccount(env, game.owner || env.ADMIN_UID);
   return game.owner ? await gmPayoutAccount(env, game.owner) : cfg(env).company;
 }
-// The fuller picture accountFor's bare id can't carry: which of the two Stripe paths a GM is on.
-// 'merchant' is a direct charge straight into their own connected account (accountFor's id, used
-// exactly as before). 'recipient' means that GM's own country can't have that kind of account --
-// the charge has to happen on the platform's own balance instead, with their share sent out to
-// them separately afterwards (see payStripeRecipients below). Null means neither is ready yet.
+// Is this GM's Stripe payout account ready? Every Stripe GM is 'recipient'-kind -- a charge
+// lands on the platform's own balance, no connected account involved, with their share sent out
+// to them separately afterwards (see recipientOwed below). Null means it isn't ready yet.
 async function stripeAccountKind(env, game) {
   const uid = game.owner || env.ADMIN_UID;
-  const merchant = await gmStripePayoutAccount(env, uid);
-  if (merchant) return { kind: 'merchant', account: merchant, uid };
   const recipient = await gmStripeRecipientPayoutAccount(env, uid);
-  if (recipient) return { kind: 'recipient', account: recipient, uid };
-  return null;
+  return recipient ? { kind: 'recipient', uid } : null;
 }
 // Ash Tabletop keeps this share of every payment made to another Game Master (taken by Whop as the application fee).
 const PLATFORM_FEE_RATE = 0.05;
@@ -699,12 +690,11 @@ async function doSetupStripe(ctx) {
   const updating = !!(existing && existing.status === 'active');
   const sk = await stripeAccountKind(env, game);
   if (!sk) return json({ error: 'This game master has not finished setting up payouts yet, so seats cannot be booked.' }, 409, corsHeaders);
-  // A 'merchant' GM's Customer/SetupIntent live inside their own connected account (the
-  // Stripe-Account header below); a 'recipient' GM can't process a charge at all, so these live on
-  // the platform's own account instead -- account stays undefined, which stripeFetch already
+  // No connected account to scope these to -- a 'recipient' GM's Customer/SetupIntent live on
+  // the platform's own account instead. account stays undefined, which stripeFetch already
   // treats as "no header", and Stripe.js below already treats a missing connectedAccountId the
-  // same way, so nothing downstream needs to know which kind of GM this is.
-  const account = sk.kind === 'merchant' ? sk.account : undefined;
+  // same way.
+  const account = undefined;
   if (!updating && !game.enabled) return json({ error: 'This group is not taking new players right now. Message Ash to be added to the waitlist.' }, 409, corsHeaders);
   if (!updating) {
     const want = cleanSeats(ctx.body.seats);
@@ -742,7 +732,7 @@ async function doCompleteStripe(ctx) {
   if (!body.setupIntentId) return json({ error: 'Missing checkout.' }, 400, corsHeaders);
   const sk = await stripeAccountKind(env, game);
   if (!sk) return json({ error: 'This game master has not finished setting up payouts yet.' }, 409, corsHeaders);
-  const account = sk.kind === 'merchant' ? sk.account : undefined;
+  const account = undefined; // no connected account -- a 'recipient' GM's SetupIntent lives on the platform's own account
   const r = await stripeFetch(env, `/setup_intents/${encodeURIComponent(body.setupIntentId)}`, {}, account);
   if (!r.ok) return json({ error: 'Could not confirm your card yet.', detail: r.data }, 502, corsHeaders);
   const intent = r.data;
@@ -993,14 +983,10 @@ async function adminRefund(ctx) {
   if (!claim.meta || claim.meta.changes !== 1) {
     return json({ error: 'That charge just changed (maybe refunded already). Refresh and check before trying again.' }, 409, corsHeaders);
   }
-  // The charge row's own provider (and, for Stripe, its own stripe_kind) is the permanent record
-  // of who processed it and where the money actually is -- a campaign's provider/kind can only be
-  // set once and never changes, but reading it from the charge itself means a refund never has to
-  // depend on that invariant holding, or on the GM's account still being ready right now. A row
-  // from before stripe_kind existed was always a 'merchant' charge (recipient charging did not
-  // exist yet), so a missing value defaults to that, not to 'recipient'.
+  // A Stripe refund has no connected account to scope to -- every Stripe charge is a 'recipient'
+  // charge, settled onto the platform's own balance with no Stripe-Account header.
   const r = row.provider === 'stripe'
-    ? await refundStripe(ctx.env, row.stripe_kind === 'recipient' ? undefined : await accountFor(ctx.env, ctx.game), row.payment_id, amount ? Math.round(amount * 100) : undefined)
+    ? await refundStripe(ctx.env, undefined, row.payment_id, amount ? Math.round(amount * 100) : undefined)
     : await whop(ctx.env, `/payments/${row.payment_id}/refund`, { method: 'POST', body: JSON.stringify(amount ? { partial_amount: amount } : {}) });
   if (!r.ok) {
     // The real refund never happened -- put the row back exactly as it was so it isn't stuck
@@ -1122,11 +1108,22 @@ async function adminStats(env, corsHeaders, actor) {
   const owners = await loadOwners(env);
   const players = (await env.DB.prepare('SELECT uid, game, joined_at, left_at FROM players WHERE mode=?').bind(mode).all()).results.filter((p) => inScope(actor, owners, p.game));
   const charges = (await env.DB.prepare("SELECT game, session_ts, amount, refunded_amount FROM charges WHERE mode=? AND status IN ('paid','refunded')").bind(mode).all()).results.filter((c) => inScope(actor, owners, c.game));
-  return json({
+  const out = {
     mode,
     players: players.map((p) => ({ uid: p.uid, game: p.game, joined: p.joined_at, left: p.left_at })),
     charges: charges.map((c) => ({ game: c.game, ts: c.session_ts, net: Math.max(0, (c.amount || 0) - (c.refunded_amount || 0)) })),
-  }, 200, corsHeaders);
+  };
+  // Admin-only: Ash Tabletop's own 5% cut of every OTHER Game Master's paid session, bucketed the
+  // same way her own Income chart already is -- so that chart can show it stacked on top of her
+  // own sessions, the same figure the "other GMs' fees" line already totals, just over time instead
+  // of as one lump sum. Never sent to a non-admin GM; their own games are the only ones in `charges`.
+  if (actor.isAdmin) {
+    const otherRows = (await env.DB.prepare(
+      "SELECT game, session_ts, amount FROM charges WHERE mode=? AND status='paid' AND provider='stripe' AND stripe_kind='recipient'"
+    ).bind(mode).all()).results.filter((c) => owners[slugOfKey(c.game)]);
+    out.otherGmsIncome = otherRows.map((c) => ({ ts: c.session_ts, net: Math.round((platformFee(c.amount) || 0) * 100) / 100 }));
+  }
+  return json(out, 200, corsHeaders);
 }
 
 async function adminAllCharges(env, corsHeaders, actor) {
@@ -1239,7 +1236,10 @@ async function adminGameRunning(ctx, running) {
   const now = iso(new Date());
   // Billing another Game Master's table needs the payment to go to their own account. That is not switched on,
   // so starting it is refused rather than pretending to bill.
-  if (running && game.owner && !(await accountFor(env, game))) return json({ error: 'Finish setting up your payouts first (Finance tab). Nothing was started.' }, 409, corsHeaders);
+  if (running && game.owner) {
+    const ready = game.provider === 'stripe' ? await stripeAccountKind(env, game) : await accountFor(env, game);
+    if (!ready) return json({ error: 'Finish setting up your payouts first (Finance tab). Nothing was started.' }, 409, corsHeaders);
+  }
   if (running) {
     // Starting again while already running keeps the original start time.
     await env.DB.prepare(
@@ -1460,15 +1460,14 @@ export async function runCharges(env, sendEmail) {
   try { allGames = await loadGames(env, true); } catch (err) { return { skipped: 'could not read the schedule: ' + err.message }; }
 
   for (const [gameKey, game] of Object.entries(allGames)) {
-    // account stays undefined (not null) for a 'recipient' GM on purpose -- that is the correct,
-    // ready value for them (it means "charge the platform's own account, no Stripe-Account
-    // header"), so readiness below has to check sk itself, never account's truthiness.
+    // account stays undefined for a Stripe GM on purpose -- every Stripe GM is 'recipient'-kind,
+    // meaning "charge the platform's own account, no Stripe-Account header", so readiness below
+    // has to check sk itself, never account's truthiness.
     let account, stripeKind = null;
     if (game.provider === 'stripe') {
       const sk = await stripeAccountKind(env, game);
       if (!sk) continue; // a Game Master whose payouts are not ready is never charged, and never through Ash's account
       stripeKind = sk.kind;
-      account = sk.kind === 'merchant' ? sk.account : undefined;
     } else {
       account = await accountFor(env, game);
       if (!account) continue; // a Game Master whose payouts are not ready is never charged, and never through Ash's account
@@ -1547,14 +1546,11 @@ export async function runCharges(env, sendEmail) {
         if (!claim.meta || claim.meta.changes !== 1) continue;
 
         const key = chargeKey(c.mode, gameKey, p.uid, ts);
-        // A direct charge's application_fee_amount only makes sense on a connected account (it is
-        // Stripe's own mechanism for splitting a charge that someone else is the merchant of
-        // record for). A 'recipient' charge has no connected account at all -- it lands on the
-        // platform's own balance in full, GM and fee together -- so no fee field is sent here;
-        // the GM's own share is carved out and sent on to them separately, see
-        // payStripeRecipients below.
+        // A Stripe charge has no connected account at all -- it lands on the platform's own
+        // balance in full, GM and fee together, so no application_fee_amount is sent here; the
+        // GM's own share is carved out and sent on to them separately, see recipientOwed below.
         const r = g.provider === 'stripe'
-          ? await chargeStripe(env, account, p.stripe_customer_id, p.stripe_payment_method_id, g.price, stripeKind === 'merchant' ? platformFee(g.price) : undefined, { charge_key: key, uid: p.uid, game: gameKey, session_ts: ts })
+          ? await chargeStripe(env, account, p.stripe_customer_id, p.stripe_payment_method_id, g.price, undefined, { charge_key: key, uid: p.uid, game: gameKey, session_ts: ts })
           : await whop(env, '/payments', {
               method: 'POST',
               body: JSON.stringify({
@@ -1587,7 +1583,16 @@ export async function runCharges(env, sendEmail) {
 // up until that moment, exactly the same safety a normal balance already gives for free.
 const RECIPIENT_WITHDRAW_MIN_CENTS = 2500; // $25 -- below this a transfer is mostly fees
 
-// Every one of a GM's own unpaid 'recipient' charges, with the running total of what Ash
+// Same 5% the platform keeps from a tip to another Game Master (see TIP_FEE_RATE in tip.js --
+// duplicated here rather than imported, same as PLATFORM_FEE_RATE above being its own constant
+// for session payments: two different kinds of payment, each with its own fee rate to tune).
+const TIP_FEE_RATE = 0.05;
+function tipFee(amount) {
+  const fee = Math.round(amount * TIP_FEE_RATE * 100) / 100;
+  return fee > 0 && fee < amount ? fee : null;
+}
+
+// Every one of a GM's own unpaid 'recipient' charges AND tips, with the running total of what Ash
 // Tabletop's share has already been carved out of, so this is exactly what would reach their bank.
 // `cents` is everything a recipient GM is genuinely owed; `availableCents`/`availableRows` is the
 // subset of that whose own Stripe balance transaction has actually cleared (available_on already
@@ -1598,12 +1603,26 @@ async function recipientOwed(env, ownerUid) {
   const rows = (await env.DB.prepare(
     "SELECT mode, game, uid, session_ts, amount, stripe_fee_cents, stripe_available_on FROM charges WHERE provider='stripe' AND stripe_kind='recipient' AND status='paid' AND stripe_recipient_paid_at IS NULL"
   ).all()).results;
-  if (!rows.length) return { cents: 0, rows: [], availableCents: 0, availableRows: [] };
-  let allGames;
-  try { allGames = await loadGames(env, true); } catch { return { cents: 0, rows: [], availableCents: 0, availableRows: [] }; }
+  const tipRows = (await env.DB.prepare(
+    "SELECT id, gm_slug, amount, stripe_fee_cents, stripe_available_on FROM tips WHERE provider='stripe' AND stripe_kind='recipient' AND status='paid' AND stripe_recipient_paid_at IS NULL AND gm_uid=?"
+  ).bind(ownerUid).all()).results;
+  if (!rows.length && !tipRows.length) return { cents: 0, rows: [], availableCents: 0, availableRows: [] };
+  let allGames = {};
+  if (rows.length) { try { allGames = await loadGames(env, true); } catch { return { cents: 0, rows: [], availableCents: 0, availableRows: [] }; } }
   const now = Math.floor(Date.now() / 1000);
   let cents = 0, availableCents = 0;
   const mine = [], availableMine = [];
+  const add = (row, platformCut, source) => {
+    const stripeCut = Number.isInteger(row.stripe_fee_cents) ? row.stripe_fee_cents : 0;
+    const net = Math.max(0, Math.round(row.amount * 100) - platformCut - stripeCut);
+    const withNet = { ...row, netCents: net, source };
+    cents += net;
+    mine.push(withNet);
+    if (Number.isInteger(row.stripe_available_on) && row.stripe_available_on <= now) {
+      availableCents += net;
+      availableMine.push(withNet);
+    }
+  };
   for (const row of rows) {
     const game = allGames[row.game];
     const uid = (game && game.owner) || env.ADMIN_UID;
@@ -1612,16 +1631,12 @@ async function recipientOwed(env, ownerUid) {
     // platform, so nothing is carved out of her own sessions the way another GM's 5% is.
     // Either way, Stripe's own real processing fee on this exact charge (not an estimate) always
     // comes off the session price itself, never out of the platform's own pocket.
-    const platformCut = uid === env.ADMIN_UID ? 0 : Math.round((platformFee(row.amount) || 0) * 100);
-    const stripeCut = Number.isInteger(row.stripe_fee_cents) ? row.stripe_fee_cents : 0;
-    const net = Math.max(0, Math.round(row.amount * 100) - platformCut - stripeCut);
-    const withNet = { ...row, netCents: net };
-    cents += net;
-    mine.push(withNet);
-    if (Number.isInteger(row.stripe_available_on) && row.stripe_available_on <= now) {
-      availableCents += net;
-      availableMine.push(withNet);
-    }
+    add(row, uid === env.ADMIN_UID ? 0 : Math.round((platformFee(row.amount) || 0) * 100), 'charge');
+  }
+  for (const row of tipRows) {
+    // A tip for Ash herself (gm_slug 'ash') goes to her in full, same exemption tip.js's own fee
+    // math already gives -- nobody else can own that slug, so this can never miss a real GM's cut.
+    add(row, row.gm_slug === 'ash' ? 0 : Math.round((tipFee(row.amount) || 0) * 100), 'tip');
   }
   return { cents, rows: mine, availableCents, availableRows: availableMine };
 }
@@ -1636,14 +1651,22 @@ export async function allRecipientsOwedCents(env) {
   const rows = (await env.DB.prepare(
     "SELECT game, amount, stripe_fee_cents FROM charges WHERE provider='stripe' AND stripe_kind='recipient' AND status='paid' AND stripe_recipient_paid_at IS NULL"
   ).all()).results;
-  if (!rows.length) return 0;
-  let allGames;
-  try { allGames = await loadGames(env, true); } catch { return 0; }
+  const tipRows = (await env.DB.prepare(
+    "SELECT gm_slug, amount, stripe_fee_cents FROM tips WHERE provider='stripe' AND stripe_kind='recipient' AND status='paid' AND stripe_recipient_paid_at IS NULL"
+  ).all()).results;
+  if (!rows.length && !tipRows.length) return 0;
+  let allGames = {};
+  if (rows.length) { try { allGames = await loadGames(env, true); } catch { return 0; } }
   let cents = 0;
   for (const row of rows) {
     const game = allGames[row.game];
     const uid = (game && game.owner) || env.ADMIN_UID;
     const platformCut = uid === env.ADMIN_UID ? 0 : Math.round((platformFee(row.amount) || 0) * 100);
+    const stripeCut = Number.isInteger(row.stripe_fee_cents) ? row.stripe_fee_cents : 0;
+    cents += Math.max(0, Math.round(row.amount * 100) - platformCut - stripeCut);
+  }
+  for (const row of tipRows) {
+    const platformCut = row.gm_slug === 'ash' ? 0 : Math.round((tipFee(row.amount) || 0) * 100);
     const stripeCut = Number.isInteger(row.stripe_fee_cents) ? row.stripe_fee_cents : 0;
     cents += Math.max(0, Math.round(row.amount * 100) - platformCut - stripeCut);
   }
@@ -1658,16 +1681,16 @@ export async function allRecipientsOwedCents(env) {
 // existed. Safe to run repeatedly -- it only ever touches rows still missing the number.
 export async function backfillStripeFees(env) {
   const rows = (await env.DB.prepare(
-    "SELECT mode, game, uid, session_ts, payment_id, stripe_kind FROM charges WHERE provider='stripe' AND status='paid' AND (stripe_fee_cents IS NULL OR stripe_available_on IS NULL) AND payment_id IS NOT NULL"
+    "SELECT mode, game, uid, session_ts, payment_id FROM charges WHERE provider='stripe' AND status='paid' AND (stripe_fee_cents IS NULL OR stripe_available_on IS NULL) AND payment_id IS NOT NULL"
   ).all()).results;
-  if (!rows.length) return { checked: 0, fixed: [] };
-  let allGames = {};
-  try { allGames = await loadGames(env, true); } catch { /* a game missing from the live schedule just can't be account-scoped below */ }
+  const tipRows = (await env.DB.prepare(
+    "SELECT id, payment_id FROM tips WHERE provider='stripe' AND status='paid' AND (stripe_fee_cents IS NULL OR stripe_available_on IS NULL) AND payment_id IS NOT NULL"
+  ).all()).results;
+  if (!rows.length && !tipRows.length) return { checked: 0, fixed: [] };
   const fixed = [];
   for (const row of rows) {
-    const game = allGames[row.game];
-    const account = row.stripe_kind === 'merchant' && game ? await accountFor(env, game) : undefined;
-    const r = await getStripeIntent(env, account, row.payment_id);
+    // No connected account to scope to -- every Stripe charge is a 'recipient' charge.
+    const r = await getStripeIntent(env, undefined, row.payment_id);
     if (!r.ok || !r.data) continue;
     const cents = Number.isInteger(r.data.stripeFeeCents) ? r.data.stripeFeeCents : null;
     const availableOn = Number.isInteger(r.data.availableOn) ? r.data.availableOn : null;
@@ -1676,7 +1699,17 @@ export async function backfillStripeFees(env) {
       .bind(cents, availableOn, row.mode, row.game, row.uid, row.session_ts).run();
     fixed.push({ game: row.game, uid: row.uid, session_ts: row.session_ts, stripeFeeCents: cents, availableOn });
   }
-  return { checked: rows.length, fixed };
+  for (const row of tipRows) {
+    const r = await getStripeIntent(env, undefined, row.payment_id);
+    if (!r.ok || !r.data) continue;
+    const cents = Number.isInteger(r.data.stripeFeeCents) ? r.data.stripeFeeCents : null;
+    const availableOn = Number.isInteger(r.data.availableOn) ? r.data.availableOn : null;
+    if (cents == null && availableOn == null) continue;
+    await env.DB.prepare('UPDATE tips SET stripe_fee_cents=COALESCE(?, stripe_fee_cents), stripe_available_on=COALESCE(?, stripe_available_on) WHERE id=?')
+      .bind(cents, availableOn, row.id).run();
+    fixed.push({ tip: row.id, stripeFeeCents: cents, availableOn });
+  }
+  return { checked: rows.length + tipRows.length, fixed };
 }
 
 // A 'recipient' GM's own balance and withdraw button -- the mirror, for their side, of the
@@ -1717,31 +1750,32 @@ export async function handleStripeRecipientPay(request, env, corsHeaders, origin
     // Claim each row BEFORE calling Stripe, the same way runCharges claims a charge before paying
     // it: an UPDATE that only succeeds if the row is still unpaid. Two overlapping withdraw
     // requests (a double-click, a retried request) can then never both claim the same money, so
-    // Stripe is never asked to pay the same earnings out twice.
+    // Stripe is never asked to pay the same earnings out twice. A row is either a session charge
+    // or a tip (row.source, set by recipientOwed above), each its own table with its own key shape.
+    const claimRow = (row, paidAt) => row.source === 'tip'
+      ? env.DB.prepare("UPDATE tips SET stripe_recipient_paid_at=? WHERE id=? AND stripe_recipient_paid_at IS NULL").bind(paidAt, row.id).run()
+      : env.DB.prepare('UPDATE charges SET stripe_recipient_paid_at=? WHERE mode=? AND game=? AND uid=? AND session_ts=? AND stripe_recipient_paid_at IS NULL').bind(paidAt, row.mode, row.game, row.uid, row.session_ts).run();
+    const releaseRow = (row) => row.source === 'tip'
+      ? env.DB.prepare('UPDATE tips SET stripe_recipient_paid_at=NULL WHERE id=?').bind(row.id).run()
+      : env.DB.prepare('UPDATE charges SET stripe_recipient_paid_at=NULL WHERE mode=? AND game=? AND uid=? AND session_ts=?').bind(row.mode, row.game, row.uid, row.session_ts).run();
     const now = iso(new Date());
     const claimed = [];
     let claimedCents = 0;
     for (const row of availableRows) {
-      const claim = await env.DB.prepare(
-        'UPDATE charges SET stripe_recipient_paid_at=? WHERE mode=? AND game=? AND uid=? AND session_ts=? AND stripe_recipient_paid_at IS NULL')
-        .bind(now, row.mode, row.game, row.uid, row.session_ts).run();
+      const claim = await claimRow(row, now);
       if (claim.meta && claim.meta.changes === 1) { claimed.push(row); claimedCents += row.netCents; }
     }
     if (claimedCents < RECIPIENT_WITHDRAW_MIN_CENTS) {
       // Someone else's concurrent withdraw already claimed this money first. Give back whatever
       // we did claim rather than strand it as "paid" when no payout for it actually happened.
-      for (const row of claimed) {
-        await env.DB.prepare('UPDATE charges SET stripe_recipient_paid_at=NULL WHERE mode=? AND game=? AND uid=? AND session_ts=?').bind(row.mode, row.game, row.uid, row.session_ts).run();
-      }
+      for (const row of claimed) await releaseRow(row);
       return json({ error: `You need at least $${(RECIPIENT_WITHDRAW_MIN_CENTS / 100).toFixed(2)} cleared and ready before you can withdraw.` }, 400, corsHeaders);
     }
-    const result = await forwardToRecipient(env, recipientId, claimedCents, 'Ash Tabletop session earnings', 'balance');
+    const result = await forwardToRecipient(env, recipientId, claimedCents, 'Ash Tabletop earnings', 'balance');
     if (!result.ok) {
       // The real Stripe payout never happened -- release the claim so this money isn't stuck
       // looking paid when the GM never actually received it.
-      for (const row of claimed) {
-        await env.DB.prepare('UPDATE charges SET stripe_recipient_paid_at=NULL WHERE mode=? AND game=? AND uid=? AND session_ts=?').bind(row.mode, row.game, row.uid, row.session_ts).run();
-      }
+      for (const row of claimed) await releaseRow(row);
       return json({ error: result.error }, 502, corsHeaders);
     }
     await env.DB.prepare('INSERT INTO withdrawals (mode, uid, kind, cents, created_at) VALUES (?,?,?,?,?)')
@@ -1794,7 +1828,8 @@ async function reconcile(env, c, row, sendEmail, p, game) {
   const last = row.last_attempt_at ? new Date(row.last_attempt_at).getTime() : 0;
   if (now.getTime() - last < (row.payment_id ? 60 * 1000 : 10 * 60 * 1000)) return;
   if (row.payment_id) {
-    const r = game.provider === 'stripe' ? await getStripeIntent(env, await accountFor(env, game), row.payment_id) : await whop(env, `/payments/${row.payment_id}`);
+    // No connected account to scope to -- every Stripe charge is a 'recipient' charge.
+    const r = game.provider === 'stripe' ? await getStripeIntent(env, undefined, row.payment_id) : await whop(env, `/payments/${row.payment_id}`);
     if (r.ok) {
       const d = r.data;
       const kind = classify(d);

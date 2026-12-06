@@ -10,7 +10,7 @@
 // anything, then hands each email to the email API.
 
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import { handlePay, handleSeats, handleRoster, runCharges, handleStripeRecipientPay } from './pay.js';
+import { handlePay, handleSeats, handleRoster, runCharges, handleStripeRecipientPay, backfillStripeFees } from './pay.js';
 import { handleProfile, handleAvatar } from './profile.js';
 import { handleGm } from './gm.js';
 import { handleHome } from './home.js';
@@ -18,7 +18,7 @@ import { handleTip, handleTipStatus, runPendingTips } from './tip.js';
 import { handleMessages } from './messages.js';
 import { handleDmAgreement, runAgreementReminders } from './dm-agreement.js';
 import { handleConnect } from './connect.js';
-import { handleConnectStripe, handleConnectStripeRecipient } from './stripe.js';
+import { handleConnectStripeRecipient, autoForwardPlatformFees } from './stripe.js';
 import { runReminders } from './reminders.js';
 import { handleReview, handleReviewsPublic, runReviewInvites } from './reviews.js';
 import { noteAccount } from './accounts.js';
@@ -63,9 +63,6 @@ export default {
     }
     if (url.pathname.startsWith('/stripe-recipient-pay/')) {
       return handleStripeRecipientPay(request, env, corsHeaders, originOk ? requestOrigin : null, url.pathname.slice('/stripe-recipient-pay/'.length));
-    }
-    if (url.pathname.startsWith('/connect-stripe/')) {
-      return handleConnectStripe(request, env, corsHeaders, originOk ? requestOrigin : null, url.pathname.slice('/connect-stripe/'.length));
     }
     if (url.pathname.startsWith('/connect/')) {
       return handleConnect(request, env, corsHeaders, originOk ? requestOrigin : null, url.pathname.slice('/connect/'.length));
@@ -198,6 +195,12 @@ export default {
         .then(() => runPendingPbp(env, sendEmail))
         .then((r) => console.log('pending pbp run', JSON.stringify(r)))
         .catch((err) => console.error('pending pbp run failed', err && err.message))
+        .then(() => backfillStripeFees(env))
+        .then((r) => console.log('stripe fee backfill run', JSON.stringify(r)))
+        .catch((err) => console.error('stripe fee backfill run failed', err && err.message))
+        .then(() => autoForwardPlatformFees(env))
+        .then((r) => console.log('platform fee sweep', JSON.stringify(r)))
+        .catch((err) => console.error('platform fee sweep failed', err && err.message))
     );
   },
 };
@@ -248,7 +251,72 @@ function json(data, status, corsHeaders) {
 //
 const FROM_ADDRESS = 'Ash Tabletop <announcements@mail.ashtabletop.com>';
 
+// ---------------------------------------------------------------- email look
+// Every email goes through brandEmail() right before it is sent, so they all
+// share one look: dark page, purple header with the Ash token, gold buttons.
+// It also rewrites colors into the form Gmail keeps (bgcolor attributes and
+// background-color), because Gmail throws away "background:" shorthand and
+// gradients, which made some emails show up plain white.
+const BRAND_LOGO = 'https://ashtabletop.com/medie/ash-token.png';
+
+function gmailSafeColors(html) {
+  // Gradients: keep the first color as a solid fill.
+  html = html.replace(/background(?:-image)?:\s*linear-gradient\([^;"]*?(#[0-9a-fA-F]{3,6})[^;"]*?\)\s*;?/g, 'background-color:$1;');
+  // background:#abc -> background-color:#abc
+  html = html.replace(/background:\s*(#[0-9a-fA-F]{3,6})/g, 'background-color:$1');
+  // Copy the color onto a bgcolor attribute for tables, cells and body.
+  html = html.replace(/<(table|td|body)\b([^>]*?)style="([^"]*?)background-color:\s*(#[0-9a-fA-F]{3,6})([^"]*)"([^>]*)>/g,
+    (all, tag, before, s1, col, s2, after) => /\bbgcolor=/.test(before + after) ? all
+      : `<${tag} bgcolor="${col}"${before}style="${s1}background-color:${col}${s2}"${after}>`);
+  return html;
+}
+
+function brandHeader(label) {
+  return `<tr><td bgcolor="#6b46c1" style="background-color:#6b46c1;padding:22px 28px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+      <td valign="middle" width="52"><img src="${BRAND_LOGO}" width="42" height="42" alt="Ash Tabletop" style="display:block;border-radius:50%;border:2px solid #f2b84f;"></td>
+      <td valign="middle" style="font-family:Poppins,'Segoe UI',Arial,sans-serif;font-size:19px;font-weight:700;color:#ffffff;">Ash Tabletop</td>
+      ${label ? `<td valign="middle" align="right" style="font-family:'Segoe UI',Arial,sans-serif;font-size:13px;color:#ece4ff;">${label}</td>` : ''}
+    </tr></table></td></tr>`;
+}
+
+const BRAND_FOOTER = `<tr><td bgcolor="#120b1c" align="center" style="background-color:#120b1c;padding:24px 28px 26px;font-family:'Segoe UI',Arial,sans-serif;">
+    <a href="https://ashtabletop.com" style="color:#f2b84f;font-size:13px;font-weight:700;text-decoration:none;margin:0 9px;">Find a Table</a>
+    <a href="https://ashtabletop.com/player.html" style="color:#f2b84f;font-size:13px;font-weight:700;text-decoration:none;margin:0 9px;">My Games</a>
+    <a href="https://ashtabletop.com/ash.html#tip" style="color:#f2b84f;font-size:13px;font-weight:700;text-decoration:none;margin:0 9px;">Tip Your DM</a>
+    <div style="font-size:12px;color:#7d6f9c;margin-top:12px;">Ash Tabletop · ashtabletop.com</div>
+  </td></tr>`;
+
+function brandEmail(html) {
+  if (!html || /data-ash-brand/.test(html)) return html;
+  if (!/<html[\s>]/i.test(html)) {
+    // A plain snippet (admin notices, messages, notes): put it on a white card
+    // inside the branded frame so its dark text stays easy to read.
+    html = `<!doctype html><html><body bgcolor="#120b1c" style="margin:0;padding:0;background-color:#120b1c;" data-ash-brand="1">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#120b1c" style="background-color:#120b1c;"><tr><td align="center" bgcolor="#120b1c" style="background-color:#120b1c;padding:24px 12px;">
+  <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#1c1230" style="width:600px;max-width:100%;background-color:#1c1230;border-radius:18px;overflow:hidden;border:1px solid #2e2348;">
+    ${brandHeader('')}
+    <tr><td bgcolor="#1c1230" style="background-color:#1c1230;padding:22px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="background-color:#ffffff;border-radius:14px;"><tr><td bgcolor="#ffffff" style="background-color:#ffffff;padding:24px 26px;font-family:'Segoe UI',Arial,sans-serif;color:#241a3d;font-size:15px;line-height:1.55;">${html}</td></tr></table>
+    </td></tr>
+    ${BRAND_FOOTER}
+  </table>
+</td></tr></table></body></html>`;
+  } else {
+    // A full designed email: swap the small "Ash Tabletop" text header for the
+    // logo header and add the shared footer before the card closes.
+    html = html.replace(/<tr><td style="padding:28px 32px 10px;background[^"]*">\s*<p style="margin:0;font-size:12px;letter-spacing:\.14em;text-transform:uppercase;color:#f2b84f;font-weight:700">Ash Tabletop<\/p>/,
+      `${brandHeader('')}<tr><td style="padding:26px 32px 4px;background-color:#1c1230">`);
+    html = html.replace(/(<\/td><\/tr>\s*)(<\/table>\s*<\/td><\/tr><\/table>\s*<\/body>)/, `$1${BRAND_FOOTER}$2`);
+    html = html.replace(/<body\b/i, '<body data-ash-brand="1"');
+    // Gmail ignores the body color, so paint the outer table too.
+    html = html.replace(/<table(?![^>]*bgcolor)([^>]*)>\s*<tr><td/, '<table bgcolor="#120b1c" style="background-color:#120b1c;"$1><tr><td bgcolor="#120b1c"');
+  }
+  return gmailSafeColors(html);
+}
+
 async function sendEmail(env, to, subject, html, extra) {
+  html = brandEmail(html);
   const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
   const response = await fetch('https://api.resend.com/emails', {
