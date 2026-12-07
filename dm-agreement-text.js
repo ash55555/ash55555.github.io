@@ -5,7 +5,7 @@
 // Plain language on purpose. It is not legal advice; have a lawyer look it over before relying on it.
 
 export const AGREEMENT = {
-  version: '2026-10c',
+  version: '2026-12a',
   title: 'Game Master Agreement',
   platform: 'Ash Tabletop',
   termMonths: 12,
@@ -17,7 +17,7 @@ export const AGREEMENT = {
     {
       title: 'What this agreement is for',
       body: [
-        'You want to run paid tabletop role-playing games (TTRPGs) for players through Ash Tabletop. We provide the website, your GM profile, the schedule and sign-up for your games, in-site messages, and the handling of payments through our payment provider, Whop.',
+        'You want to run paid tabletop role-playing games (TTRPGs) for players through Ash Tabletop. We provide the website, your GM profile, the schedule and sign-up for your games, in-site messages, and the handling of payments through our payment provider.',
         'You run the games. You are an independent GM. You are not our employee, partner or agent. We do not promise you any number of players or any amount of income.',
         'You must be 18 or older, and you must be allowed to enter into this agreement.',
       ],
@@ -34,12 +34,12 @@ export const AGREEMENT = {
     {
       title: 'Fees and getting paid',
       body: [
-        'Players pay for each session when it starts. Their payments go into your own account on Whop, our payment provider. To receive money you must verify who you are with Whop and add where your money should be sent, on Whop\'s own pages. Whop\'s rules and terms apply to your account.',
-        'The only fee Ash Tabletop charges is 5% of what players pay for your sessions.',
-        'Whop, our payment provider, charges its own fees on payments. Those fees belong to Whop, not to us. You pay them, and Ash Tabletop is not responsible for them or for any change in them.',
-        'Your earnings for a session are what the players paid, minus Whop\'s fees, minus our 5%.',
-        'Our 5% is taken automatically from each payment. The rest stays in your Whop account, and you withdraw it from there following Whop\'s rules and timing. We do not hold your money and we do not pay it out to you ourselves. You must keep your Whop account verified and in good standing.',
-        'Whop decides when your money is released to you. New payments can stay "pending" for a few days, and Whop may also hold back a part of your balance as a "reserve" to cover refunds and disputes, especially on newer accounts or when there are many refunds or disputes. Whop also sets the minimum amount you can withdraw, the withdrawal fees, and how long a withdrawal takes to reach your bank. These rules are set by Whop for your own account. Ash Tabletop does not set them, cannot change them, and is not responsible for any delay, hold or reserve. You can see your own balance, any reserve and its release dates in your Whop payout page.',
+        'Players pay for each session when it starts. Their payments go into your own account on our payment provider. To receive money you must verify who you are with our payment provider and add where your money should be sent, on their own pages. Their rules and terms apply to your account.',
+        'Ash Tabletop takes a cut of what players pay for your sessions. Depending on when you joined, the website may also add its own separate fee that the player pays on top of your price, shown to them as its own line before they pay; that part is never taken from your earnings. We may change the size of either of these from time to time.',
+        'Our payment provider charges its own fees on payments. Those fees belong to them, not to us. You pay them, and Ash Tabletop is not responsible for them or for any change in them.',
+        'Your earnings for a session are what the players paid for the session itself, minus our payment provider\'s fees, minus our own cut.',
+        'Our cut is taken automatically from each payment. The rest stays in your account with our payment provider, and you withdraw it from there following their rules and timing. We do not hold your money and we do not pay it out to you ourselves. You must keep your account with them verified and in good standing.',
+        'Our payment provider decides when your money is released to you. New payments can stay "pending" for a few days, and they may also hold back a part of your balance as a "reserve" to cover refunds and disputes, especially on newer accounts or when there are many refunds or disputes. They also set the minimum amount you can withdraw, the withdrawal fees, and how long a withdrawal takes to reach your bank. These rules are set by our payment provider for your own account. Ash Tabletop does not set them, cannot change them, and is not responsible for any delay, hold or reserve. You can see your own balance, any reserve and its release dates on their own payout page.',
         'You are responsible for following the laws and rules that apply to you where you live and work, including taxes, licenses and permits. We do not give tax or legal advice, we do not take taxes out of your payouts, and we are not responsible for your government\'s laws or your taxes. If the law requires us to share information about you or your earnings with an authority, we may do so.',
       ],
     },
@@ -47,14 +47,14 @@ export const AGREEMENT = {
       title: 'Refunds',
       body: [
         'A player is refunded when a session did not happen as promised. For example: you did not show up, you cancelled late, you started much later than the time shown, or the session could not run because of you. We may also refund a player who tells us there is a problem with a charge, when it looks fair to us. We decide in good faith.',
-        'Every refund comes out of your Whop account for that session, and that includes any payment fee that Whop keeps. If your balance is not enough, or you have already withdrawn the money, you agree to pay the difference within 14 days of our request.',
+        'Every refund comes out of your account with our payment provider for that session, and that includes any payment fee they keep. If your balance is not enough, or you have already withdrawn the money, you agree to pay the difference within 14 days of our request.',
         'We do not refund a player just because they did not enjoy a session that was run properly.',
       ],
     },
     {
       title: 'Bank disputes and chargebacks',
       body: [
-        'If a player disputes a charge with their bank (a "chargeback"), you are responsible for the amount and for any fees charged for the dispute. They are taken from your Whop account in the same way as refunds, and you pay any difference within 14 days of our request.',
+        'If a player disputes a charge with their bank (a "chargeback"), you are responsible for the amount and for any fees charged for the dispute. They are taken from your account with our payment provider in the same way as refunds, and you pay any difference within 14 days of our request.',
         'We will help by collecting evidence from the site\'s records, such as the schedule, the notices sent to players, and attendance. If you have a lot of disputes or refunds, we may pause your games.',
       ],
     },
@@ -100,14 +100,14 @@ export const AGREEMENT = {
     {
       title: 'Pausing or removing you',
       body: [
-        'We may pause or remove you, or one of your games, right away if there are repeated complaints, missed sessions, unsafe behavior, a break of this agreement, unusually many refunds or disputes, or anything that puts players, the site or our Whop account at risk.',
+        'We may pause or remove you, or one of your games, right away if there are repeated complaints, missed sessions, unsafe behavior, a break of this agreement, unusually many refunds or disputes, or anything that puts players, the site or our account with our payment provider at risk.',
         'While we look into a problem, we may pause your games so that no new payments are taken.',
       ],
     },
     {
       title: 'No promises',
       body: [
-        'We do not promise any number of players, any income, or that the site will always be available. Features can change. Whop\'s own terms apply to the payments it handles.',
+        'We do not promise any number of players, any income, or that the site will always be available. Features can change. Our payment provider\'s own terms apply to the payments they handle.',
       ],
     },
     {
