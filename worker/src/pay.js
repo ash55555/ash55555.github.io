@@ -133,7 +133,12 @@ export async function loadGames(env, fresh = false) {
     // Ash's own games must never be held up by this: if the lookup fails (for example the database has not been
     // updated yet), her schedule loads exactly as before and only the other Game Masters' games are missing.
     let owned = [];
-    try { owned = (await env.DB.prepare('SELECT slug, title, owner_uid, slots_json, price, min_players, open_mode, open_at, provider FROM campaign_content WHERE owner_uid IS NOT NULL').all()).results; } catch (err) { console.error('could not read the other Game Masters games', err && err.message); }
+    try {
+      owned = (await env.DB.prepare(
+        `SELECT c.slug, c.title, c.owner_uid, c.slots_json, c.price, c.min_players, c.open_mode, c.open_at, c.provider, gp.player_fee
+         FROM campaign_content c LEFT JOIN gm_profiles gp ON gp.uid = c.owner_uid WHERE c.owner_uid IS NOT NULL`
+      ).all()).results;
+    } catch (err) { console.error('could not read the other Game Masters games', err && err.message); }
     for (const c of owned) {
       let slots = {};
       try { slots = JSON.parse(c.slots_json || '{}') || {}; } catch { slots = {}; }
@@ -160,6 +165,7 @@ export async function loadGames(env, fresh = false) {
           enabled: s.enabled !== false,
           owner: c.owner_uid,
           provider: c.provider || 'whop',
+          playerFee: !!c.player_fee,
         };
       }
     }
@@ -552,6 +558,15 @@ function platformFee(price) {
   const fee = Math.round(price * PLATFORM_FEE_RATE * 100) / 100;
   return fee > 0 && fee < price ? fee : null;
 }
+// A brand-new GM's players pay this on top of the session price -- never carved out of the GM's
+// own share, never anyone's but the platform's (see player_fee on gm_profiles for who this is).
+// Stripe-only: every Stripe GM is 'recipient'-kind, so this just adds to that same charge; a
+// 'merchant'-style charge or a Whop charge never passes playerFee true in the first place, since
+// every pre-existing GM (the only ones left on either of those) has it unset.
+function playerFeeCents(game, price = game.price) {
+  if (!game.playerFee) return 0;
+  return Math.round(price * PLATFORM_FEE_RATE * 100);
+}
 
 async function getPlayer(ctx, uid = ctx.user.sub) {
   return ctx.env.DB.prepare('SELECT * FROM players WHERE mode=? AND game=? AND uid=?').bind(ctx.mode, ctx.gameKey, uid).first();
@@ -783,7 +798,12 @@ async function doStatus(ctx) {
   const { roster, dm } = await tableFor(env, ctx.mode, gameKey, new URL(ctx.request.url).origin, user.sub, game);
   const me = await getPlayer(ctx);
   const gs = await gameState(env, ctx.mode, gameKey);
-  const base = { seats, roster, dm, price: me && me.status === 'active' && me.price_override != null ? me.price_override : game.price, mySeats: me && me.status === 'active' ? seatsOf(me) : 1, mode: ctx.mode, running: gs.running, openMode: game.openMode, openAt: game.openAt };
+  const price = me && me.status === 'active' && me.price_override != null ? me.price_override : game.price;
+  const pf = playerFeeCents(game, price);
+  const base = {
+    seats, roster, dm, price, mySeats: me && me.status === 'active' ? seatsOf(me) : 1, mode: ctx.mode, running: gs.running, openMode: game.openMode, openAt: game.openAt,
+    ...(pf ? { serviceFee: pf / 100, priceWithFee: Math.round(price * 100 + pf) / 100 } : {}),
+  };
   if (!me || me.status !== 'active') return json({ ...base, joined: false, left: !!(me && me.status === 'left') }, 200, corsHeaders);
 
   const sessions = await upcomingFor(env, ctx.mode, gameKey, game, now, SESSIONS_SHOWN);
@@ -817,8 +837,10 @@ async function myGames(env, user, corsHeaders) {
     if (!game) continue;
     const gs = await gameState(env, mode, row.game);
     const ups = await upcomingFor(env, mode, row.game, game, now, 4);
+    const pf = playerFeeCents(game);
     list.push({
       key: row.game, title: game.title, price: game.price, running: gs.running,
+      ...(pf ? { serviceFee: pf / 100, priceWithFee: Math.round(game.price * 100 + pf) / 100 } : {}),
       sessions: ups.map((d) => {
         const ts = iso(d);
         const by = skipMap.get(row.game + '|' + ts) || null;
@@ -1173,7 +1195,11 @@ export async function handleRoster(request, env, corsHeaders) {
   const mode = cfg(env).mode;
   const { roster, dm } = await tableFor(env, mode, gameKey, url.origin, null, game);
   const seats = seatInfo(game, await activeCount(env, mode, gameKey));
-  return new Response(JSON.stringify({ seats, roster, dm, price: game.price, openMode: game.openMode, openAt: game.openAt }), {
+  const pf = playerFeeCents(game);
+  return new Response(JSON.stringify({
+    seats, roster, dm, price: game.price, openMode: game.openMode, openAt: game.openAt,
+    ...(pf ? { serviceFee: pf / 100, priceWithFee: Math.round((game.price * 100 + pf)) / 100 } : {}),
+  }), {
     status: 200,
     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=20', ...corsHeaders },
   });
@@ -1479,11 +1505,12 @@ export async function runCharges(env, sendEmail) {
 
         report.checked++;
         const g = playerGame(game, p);
+        const pfCents = playerFeeCents(g);
 
         if (mode === 'dry') { report.wouldCharge++; console.log(`[dry] would charge ${p.email} $${g.price} for ${gameKey} ${ts}`); continue; }
 
-        await env.DB.prepare("INSERT OR IGNORE INTO charges (mode, game, uid, session_ts, status, amount, provider, stripe_kind, updated_at) VALUES (?,?,?,?, 'new', ?,?,?,?)")
-          .bind(c.mode, gameKey, p.uid, ts, g.price, g.provider || 'whop', stripeKind, iso(now)).run();
+        await env.DB.prepare("INSERT OR IGNORE INTO charges (mode, game, uid, session_ts, status, amount, provider, stripe_kind, player_fee_cents, updated_at) VALUES (?,?,?,?, 'new', ?,?,?,?,?)")
+          .bind(c.mode, gameKey, p.uid, ts, g.price, g.provider || 'whop', stripeKind, pfCents || null, iso(now)).run();
         const row = await env.DB.prepare('SELECT * FROM charges WHERE mode=? AND game=? AND uid=? AND session_ts=?').bind(c.mode, gameKey, p.uid, ts).first();
 
         if (['paid', 'refunded', 'failed_final', 'unknown'].includes(row.status)) continue;
@@ -1508,8 +1535,10 @@ export async function runCharges(env, sendEmail) {
         // A Stripe charge has no connected account at all -- it lands on the platform's own
         // balance in full, GM and fee together, so no application_fee_amount is sent here; the
         // GM's own share is carved out and sent on to them separately, see recipientOwed below.
+        // A brand-new GM's player_fee_cents rides along on top of g.price itself (never carved
+        // out of it afterward, see playerFeeCents above) -- the player is simply charged more.
         const r = g.provider === 'stripe'
-          ? await chargeStripe(env, account, p.stripe_customer_id, p.stripe_payment_method_id, g.price, undefined, { charge_key: key, uid: p.uid, game: gameKey, session_ts: ts })
+          ? await chargeStripe(env, account, p.stripe_customer_id, p.stripe_payment_method_id, Math.round(g.price * 100 + pfCents) / 100, undefined, { charge_key: key, uid: p.uid, game: gameKey, session_ts: ts })
           : await whop(env, '/payments', {
               method: 'POST',
               body: JSON.stringify({

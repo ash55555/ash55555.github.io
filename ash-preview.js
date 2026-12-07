@@ -22,7 +22,7 @@
   if (!saved) return;
   if (typeof firebase === 'undefined') return;
 
-  var GM_UIDS = { mira: 'demo-gm-mira', theo: 'demo-gm-theo', rin: 'demo-gm-rin', ash: 'demo-ash', diane: 'demo-gm-diane' };
+  var GM_UIDS = { mira: 'demo-gm-mira', theo: 'demo-gm-theo', rin: 'demo-gm-rin', ash: 'demo-ash', diane: 'demo-gm-diane', sam: 'demo-gm-sam' };
   var PLAYERS = { alice: ['p-alice', 'Alice Marsh'], guil: ['p-guil', 'Guilbi'], dolphin: ['p-dolphin', 'Boneless Dolphin'], silver: ['p-silver', 'Silverbeam Creations'], rue: ['p-rue', 'Rue'], kit: ['p-kit', 'Kit'] };
 
   var uid, label;

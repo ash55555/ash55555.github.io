@@ -6,6 +6,13 @@ import { loadGames, cfg, upcomingFor, iso, gameState, playingCount, escapeHtml, 
 
 const HOUR_MS = 60 * 60 * 1000;
 const LEAD_MS = 24 * HOUR_MS;
+// Same rate as PLATFORM_FEE_RATE in pay.js, duplicated here (see that file's own comment on why) --
+// a brand-new Game Master's players are told about this charge up front, same as anyone else's price.
+const PLAYER_FEE_RATE = 0.05;
+function priceWithFee(game) {
+  if (!game.playerFee) return game.price;
+  return Math.round((game.price + Math.round(game.price * PLAYER_FEE_RATE * 100) / 100) * 100) / 100;
+}
 
 function untilText(ms) {
   const h = Math.max(0, Math.round(ms / HOUR_MS));
@@ -61,7 +68,7 @@ export function playerEmail({ name, game, ts, tz, msLeft, openSeats = 0, others 
         <p style="margin:6px 0 0;font-size:15px;color:#ffffff;line-height:1.6">${others.length ? others.map(escapeHtml).join(' \u00b7 ') + ' \u00b7 You' : 'Just you so far'}</p>
       </td></tr></table>
       ${w.known ? '' : `<p style="margin:10px 0 0;font-size:13px;color:#b9a9d9">${escapeHtml(otherZones(ts))}</p><p style="margin:4px 0 0;font-size:12px;color:#7d6f9c">Visit ashtabletop.com while signed in and future emails will show your own local time.</p>`}
-      <p style="margin:18px 0 0;font-size:14px;color:#b9a9d9">If billing is on for this game, your card is charged $${escapeHtml(String(game.price))} one hour after the session starts. Can't make it? You can skip this session any time up to 1 hour before it starts, and you won't be charged.</p>
+      <p style="margin:18px 0 0;font-size:14px;color:#b9a9d9">If billing is on for this game, your card is charged $${escapeHtml(String(priceWithFee(game)))} one hour after the session starts. Can't make it? You can skip this session any time up to 1 hour before it starts, and you won't be charged.</p>
       <p style="margin:16px 0 0"><a href="https://ashtabletop.com/profile.html#me-schedule" style="display:inline-block;background:#f2b84f;color:#241407;font-weight:700;text-decoration:none;padding:12px 22px;border-radius:999px">See my schedule or skip</a></p>
       <p style="margin:22px 0 0">See you at the table. Roll well!</p>
     </td></tr>

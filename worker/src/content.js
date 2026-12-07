@@ -68,10 +68,20 @@ async function uniqueSlug(env, base) {
 const DEFAULT_PRICE = 10;
 const DEFAULT_MIN_PLAYERS = 3;
 
-function view(row, origin) {
+// A brand-new GM's players pay this on top, shown as its own line everywhere the price is shown
+// (see player_fee on gm_profiles for who this is and why) -- same rate as PLATFORM_FEE_RATE in
+// pay.js, duplicated here since this file never otherwise needs the charging side's constants.
+const PLAYER_FEE_RATE = 0.05;
+function withFee(price, playerFee) {
+  if (!playerFee) return { price };
+  const fee = Math.round(price * PLAYER_FEE_RATE * 100) / 100;
+  return { price, serviceFee: fee, priceWithFee: Math.round((price + fee) * 100) / 100 };
+}
+
+function view(row, origin, playerFee) {
   const out = {
     slug: row.slug, updatedAt: row.updated_at, bannerUrl: row.banner_id ? `${origin}/content/banner/${row.banner_id}` : null,
-    price: row.price > 0 ? row.price : DEFAULT_PRICE,
+    ...withFee(row.price > 0 ? row.price : DEFAULT_PRICE, playerFee),
     minPlayers: row.min_players > 0 ? row.min_players : DEFAULT_MIN_PLAYERS,
     openMode: row.open_mode === 'date' ? 'date' : 'now',
     openAt: row.open_mode === 'date' ? row.open_at : null,
@@ -119,9 +129,9 @@ export async function handleContentPublic(request, env, corsHeaders) {
   if (!slug) return json({ error: 'Missing slug' }, 400, corsHeaders);
   const row = await env.DB.prepare('SELECT * FROM campaign_content WHERE slug=? AND published=1').bind(slug).first();
   if (!row) return json({ error: 'Not found' }, 404, corsHeaders);
-  const out = view(row, url.origin);
+  const gm = row.owner_uid ? await env.DB.prepare('SELECT slug, player_fee FROM gm_profiles WHERE uid=?').bind(row.owner_uid).first() : null;
+  const out = view(row, url.origin, gm && gm.player_fee);
   if (row.owner_uid) {
-    const gm = await env.DB.prepare('SELECT slug FROM gm_profiles WHERE uid=?').bind(row.owner_uid).first();
     out.gm = gm ? gm.slug : '';
     out.slots = publicSlots(row);
     // seats can be booked once their payout account is approved, on whichever provider this campaign actually uses
@@ -138,10 +148,11 @@ export async function handleContentPublicList(request, env, corsHeaders) {
   // Ash's own pages ask for no one in particular and get only her campaigns. A Game Master's page
   // asks for them by their profile name (?gm=their-slug) and gets only theirs, with their sessions.
   const gmSlug = String(url.searchParams.get('gm') || '');
-  let rows;
+  let rows, playerFee = false;
   const META_COLS = 'price, min_players, open_mode, open_at, type, provider';
   if (gmSlug && gmSlug !== 'ash') {
-    const gm = await env.DB.prepare('SELECT uid FROM gm_profiles WHERE slug=?').bind(gmSlug).first();
+    const gm = await env.DB.prepare('SELECT uid, player_fee FROM gm_profiles WHERE slug=?').bind(gmSlug).first();
+    playerFee = !!(gm && gm.player_fee);
     rows = gm ? (await env.DB.prepare(
       `SELECT slug, title, eyebrow, hook, tag, banner_id, slots_json, owner_uid, ${META_COLS} FROM campaign_content WHERE published=1 AND owner_uid=? ORDER BY created_at ASC`).bind(gm.uid).all()).results : [];
   } else {
@@ -159,7 +170,7 @@ export async function handleContentPublicList(request, env, corsHeaders) {
   }
   const campaigns = rows.map((r) => ({
     slug: r.slug, title: r.title, eyebrow: r.eyebrow, hook: r.hook, tag: r.tag || DEFAULT_TAG, type: cleanType(r.type),
-    price: r.price > 0 ? r.price : DEFAULT_PRICE,
+    ...withFee(r.price > 0 ? r.price : DEFAULT_PRICE, playerFee),
     minPlayers: r.min_players > 0 ? r.min_players : DEFAULT_MIN_PLAYERS,
     openMode: r.open_mode === 'date' ? 'date' : 'now',
     openAt: r.open_mode === 'date' ? r.open_at : null,

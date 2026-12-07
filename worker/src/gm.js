@@ -164,8 +164,11 @@ export async function handleGm(request, env, corsHeaders, origin, action, verify
     if (!profile.name) return json({ error: 'Please add your name first.' }, 400, corsHeaders);
     const slug = slugFor(env, user);
     const now = new Date().toISOString();
+    // player_fee is only ever set on a genuinely new row (see the column's own comment in
+    // schema.sql) -- the ON CONFLICT branch never mentions it, so saving an existing profile again
+    // can never change it either way.
     await env.DB.prepare(
-      `INSERT INTO gm_profiles (uid, slug, data, updated_at) VALUES (?,?,?,?)
+      `INSERT INTO gm_profiles (uid, slug, data, updated_at, player_fee) VALUES (?,?,?,?,1)
        ON CONFLICT(uid) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at`)
       .bind(user.sub, slug, JSON.stringify(profile), now).run();
 

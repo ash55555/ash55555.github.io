@@ -23,6 +23,7 @@ const TEST_GAME = {
   day: num("day", 3), hour: num("hour", 18), minute: num("minute", 0), offset: num("offset", 1),
   freq: query.get("freq") === "biweekly" ? "biweekly" : query.get("freq") === "once" ? "once" : "weekly", anchor: query.get("anchor") || null,
   seatsMax: num("max", 5), seatsMin: num("min", 3), price: num("price", 10), // price here is only what is DISPLAYED; the Worker decides what is charged
+  serviceFee: 0, // a brand-new Game Master's players pay this on top, shown as its own line below; 0 for everyone else
 };
 // Games that use real Whop checkout (through the Worker). Others still use the pretend checkout.
 const WORKER_URL = "https://ash-tabletop-announcements.ash-tabletop.workers.dev";
@@ -264,6 +265,8 @@ function seatNumbers() {
 // How many seats this player holds (or is about to book), and what they pay per session for all of them.
 const seatCount = () => (serverState && serverState.joined ? Math.max(1, serverState.mySeats || 1) : joinSeats);
 const tot = () => Math.round(TEST_GAME.price * seatCount() * 100) / 100;
+const fee = () => Math.round(TEST_GAME.serviceFee * seatCount() * 100) / 100;
+const totWithFee = () => Math.round((tot() + fee()) * 100) / 100;
 
 function syncSeatPicker() {
   const box = $('pp-seatpick');
@@ -305,7 +308,8 @@ function escapeHtml(s) {
 
 function billingHtml(next) {
   const nc = afterHour(next);
-  return '<strong>You will be charged $' + tot() + ' USD on ' + fmtDay(nc) + ' at ' + fmtTime(nc) + '.</strong>' +
+  return '<strong>You will be charged $' + totWithFee() + ' USD on ' + fmtDay(nc) + ' at ' + fmtTime(nc) + '.</strong>' +
+    (fee() > 0 ? '<span>That is $' + tot() + ' for the session plus a $' + fee() + ' service fee.</span>' : '') +
     (seatCount() > 1 ? '<span>That is ' + seatCount() + ' seats at $' + TEST_GAME.price + ' each.</span>' : '') +
     '<span>Then again every ' + weekdayName(nc) + ' at ' + fmtTime(nc) + ', one hour after each session starts.</span>' +
     '<span>Billing begins once ' + escapeHtml(dmName) + ' starts the game (it needs enough players). If it has not started by then, you are not charged.</span>' +
@@ -341,6 +345,8 @@ function personalizeDm() {
 function renderGame() {
   personalizeDm();
   document.querySelectorAll('.js-price').forEach((el) => { el.textContent = TEST_GAME.price; });
+  const feeSub = $("pp-fee-sub");
+  if (feeSub) { feeSub.hidden = fee() <= 0; feeSub.textContent = fee() > 0 ? "+ $" + fee().toFixed(2) + " service fee" : ""; }
   $("pp-game-title").textContent = TEST_GAME.title;
   $("pp-game-eyebrow").textContent = TEST_GAME.eyebrow;
   document.title = TEST_GAME.title + " | Ash Tabletop";
@@ -414,9 +420,10 @@ function renderGame() {
   $('pp-billing-active').innerHTML = '<strong>' + (notStarted
     ? "You won't be charged until " + escapeHtml(dmName) + " starts the game."
     : chargeDate
-      ? 'You will be charged $' + tot() + ' USD on ' + fmtDay(chargeDate) + ' at ' + fmtTime(chargeDate) + '.'
+      ? 'You will be charged $' + totWithFee() + ' USD on ' + fmtDay(chargeDate) + ' at ' + fmtTime(chargeDate) + '.'
       : 'No charges are scheduled right now.') + '</strong>' +
-    (notStarted && chargeDate ? '<span>After it starts: $' + tot() + ' USD one hour after the start of each session you play, beginning ' + fmtDay(chargeDate) + ' at ' + fmtTime(chargeDate) + '.</span>' : '') +
+    (notStarted && chargeDate ? '<span>After it starts: $' + totWithFee() + ' USD one hour after the start of each session you play, beginning ' + fmtDay(chargeDate) + ' at ' + fmtTime(chargeDate) + '.</span>' : '') +
+    (fee() > 0 ? '<span>That is $' + tot() + ' for the session plus a $' + fee() + ' service fee.</span>' : '') +
     (seatCount() > 1 && view !== 'notjoined' ? '<span>You hold ' + seatCount() + ' seats: $' + TEST_GAME.price + ' for each.</span>' : '') +
     (card ? '<span>' + card.trim() + '</span>' : '');
   $('pp-update-card').hidden = !real;
@@ -478,6 +485,7 @@ async function api(action, extra) {
 function applyStatus(s) {
   serverState = s;
   if (typeof s.price === 'number') TEST_GAME.price = s.price; // the real, per-campaign price, not the demo default
+  TEST_GAME.serviceFee = typeof s.serviceFee === 'number' ? s.serviceFee : 0;
   if (s.joined) {
     const first = s.sessions && s.sessions[0];
     view = first && first.skipped ? 'skipped' : 'joined';
@@ -497,6 +505,7 @@ async function loadPublicTable() {
     if (res.ok) {
       publicState = await res.json();
       if (typeof publicState.price === 'number') TEST_GAME.price = publicState.price;
+      TEST_GAME.serviceFee = typeof publicState.serviceFee === 'number' ? publicState.serviceFee : 0;
       renderAll();
     }
   } catch (err) { /* the sample table stays on screen */ }
@@ -804,12 +813,15 @@ function fillBooking() {
   const filled = SAMPLE_OTHERS.length;
   $("cb-seats").textContent = (filled + seatCount()) + " of " + TEST_GAME.seatsMax + " filled with you";
   const priceStr = "$" + tot().toFixed(2) + " USD";
+  const totalStr = "$" + totWithFee().toFixed(2) + " USD";
   $("cb-price-line").textContent = seatCount() > 1 ? "$" + TEST_GAME.price.toFixed(2) + " USD x " + seatCount() + " players" : priceStr + " x 1 player";
-  $("cb-consent-amt").textContent = tot();
+  $("cb-consent-amt").textContent = totWithFee();
   $("cb-price-amount").textContent = priceStr;
-  $("cb-total").textContent = priceStr + " / session";
+  $("cb-fee-line").hidden = fee() <= 0;
+  $("cb-fee-amount").textContent = "$" + fee().toFixed(2) + " USD";
+  $("cb-total").textContent = totalStr + " / session";
   const nextCharge = afterHour(next);
-  $("cb-charge-line").textContent = "Nothing today. " + priceStr + " on " + fmtDay(nextCharge) + " at " + fmtTime(nextCharge) + ", then every " + weekdayName(nextCharge) + " at " + fmtTime(nextCharge) + ".";
+  $("cb-charge-line").textContent = "Nothing today. " + totalStr + " on " + fmtDay(nextCharge) + " at " + fmtTime(nextCharge) + ", then every " + weekdayName(nextCharge) + " at " + fmtTime(nextCharge) + ".";
   $("cb-first").textContent = "Nothing is charged today. Your first charge is on " + fmtDay(nextCharge) + " at " + fmtTime(nextCharge) + ", one hour after the session starts.";
 }
 

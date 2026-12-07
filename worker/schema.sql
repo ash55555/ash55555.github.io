@@ -404,3 +404,15 @@ ALTER TABLE tips ADD COLUMN stripe_fee_cents INTEGER;
 ALTER TABLE tips ADD COLUMN stripe_available_on INTEGER;
 ALTER TABLE tips ADD COLUMN stripe_recipient_paid_at TEXT;
 CREATE INDEX IF NOT EXISTS idx_withdrawals_mode_time ON withdrawals (mode, created_at);
+
+-- Set to 1 the very first time this person ever saves a GM profile (see the 'save' action in
+-- gm.js) -- the actual moment someone signs up as a Game Master on the site -- and never touched
+-- again after that. NULL on every row from before this column existed, so every already-onboarded
+-- Game Master keeps paying exactly what they do today; only a brand-new one, going forward, has
+-- their players charged the extra player-side fee below.
+ALTER TABLE gm_profiles ADD COLUMN player_fee INTEGER;
+
+-- What a player actually paid on top of the session price for a charge, when the game's owner has
+-- gm_profiles.player_fee set -- kept apart from `amount` so a GM's own share (amount minus their
+-- cut) is never touched by it; this money is never anyone's but the platform's.
+ALTER TABLE charges ADD COLUMN player_fee_cents INTEGER;

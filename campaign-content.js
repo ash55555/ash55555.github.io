@@ -100,7 +100,8 @@
       if (!list.children.length) { var ended = document.createElement('p'); ended.textContent = 'This table has no upcoming sessions right now.'; list.appendChild(ended); }
     }
 
-    var price = '$' + (d.price % 1 === 0 ? d.price : d.price.toFixed(2)) + ' USD per session';
+    var price = '$' + (d.price % 1 === 0 ? d.price : d.price.toFixed(2)) + ' USD per session' +
+      (d.serviceFee > 0 ? ' + $' + (d.serviceFee % 1 === 0 ? d.serviceFee : d.serviceFee.toFixed(2)) + ' service fee' : '');
     var pay = document.querySelector('.blog-payment');
     if (pay) {
       pay.innerHTML = '<h2>Interested in this table?</h2><p class="blog-payment-price">' + price + '</p>' +
@@ -124,7 +125,8 @@
     if (schedule) schedule.hidden = true;
     var pay = document.querySelector('.blog-payment');
     if (pay) {
-      var price = '$' + (d.price % 1 === 0 ? d.price : d.price.toFixed(2)) + ' USD, paid once';
+      var price = '$' + (d.price % 1 === 0 ? d.price : d.price.toFixed(2)) + ' USD, paid once' +
+        (d.serviceFee > 0 ? ' + $' + (d.serviceFee % 1 === 0 ? d.serviceFee : d.serviceFee.toFixed(2)) + ' service fee' : '');
       pay.innerHTML = '<h2>Want in?</h2><p class="blog-payment-price">' + price + '</p>' +
         '<p>This is a play-by-post game: text-based and asynchronous, with no scheduled sessions. Pay once to join, then play whenever you can.</p>' +
         '<div class="blog-payment-actions"><button type="button" class="btn btn-primary" id="pbp-join-btn">Join this story</button></div>' +
