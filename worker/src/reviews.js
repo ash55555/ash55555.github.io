@@ -404,7 +404,7 @@ export function reviewInviteMail(env, { name, sessions, url, dm }) {
     isAsh ? 'Ash' : null,
   ].filter((l) => l !== null).join('\n');
   return {
-    subject: `How was your game with ${dmName}${first ? ', ' + first : ''}?`,
+    subject: `${first ? first + ', how' : 'How'} would you rate your experience with ${dmName}?`,
     html: reviewInviteEmailHtml({ name, sessions: n, url, dm }),
     extra: {
       from: isAsh ? 'Ash <ash@mail.ashtabletop.com>' : `${dmName} on Ash Tabletop <hello@mail.ashtabletop.com>`,
@@ -415,47 +415,66 @@ export function reviewInviteMail(env, { name, sessions, url, dm }) {
 }
 
 // dm = { name, picture } for the Game Master being reviewed. With none given it is Ash.
+// Dark Ash Tabletop look. Email apps cannot run a real form, so every star and quality
+// is a link that opens the review page with that choice already picked. The page itself
+// only lets the player send once they have a star rating, a quality and a few words.
 export function reviewInviteEmailHtml({ name, sessions, url, dm }) {
   const n = Number(sessions) || 1;
   const dmName = String((dm && dm.name) || 'Ash');
   const dmPicture = (dm && dm.picture) || 'https://ashtabletop.com/medie/ash-token.png';
-  const played = n === 1 ? `session played with ${escapeHtml(dmName)}` : `sessions played with ${escapeHtml(dmName)}`;
-  const sentence = n === 1 ? `You have played 1 session with ${dmName}.` : `You have played ${n} sessions with ${dmName}.`;
-  const step = (num, title, text) => `<tr>
-        <td width="34" valign="top" style="padding:0 0 14px"><div style="width:26px;height:26px;border-radius:13px;background:#f3eefb;border:1px solid #d9cdf0;color:#b9770e;font-size:13px;font-weight:700;line-height:26px;text-align:center">${num}</div></td>
-        <td valign="top" style="padding:2px 0 14px;font-size:15px;line-height:1.45;color:#5b5273"><strong style="color:#241a3d">${title}</strong><br>${text}</td>
-      </tr>`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>How was your game with ${escapeHtml(dmName)}?</title></head>
-<body style="margin:0;padding:0;background:#f4f0fa;font-family:Arial,Helvetica,sans-serif">
-  <div style="display:none;max-height:0;overflow:hidden;color:#f4f0fa">${escapeHtml(sentence)} Would you like to leave a review? It takes about a minute.</div>
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#f4f0fa" style="background:#f4f0fa"><tr><td align="center" style="padding:28px 12px">
-   <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;border:1px solid #e4dcf3;border-radius:14px;overflow:hidden;background:#ffffff">
-    <tr><td align="center" height="180" bgcolor="#ffffff" background="https://ashtabletop.com/medie/review-email-banner.jpg" style="background:#ffffff url(https://ashtabletop.com/medie/review-email-banner.jpg) center center no-repeat;background-size:cover;height:180px;padding:0 120px">
-      <img src="${escapeHtml(dmPicture)}" width="44" height="44" alt="${escapeHtml(dmName)}" style="display:block;margin:0 auto 10px;border-radius:22px;border:2px solid #d9cdf0">
-      <p style="margin:0;font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#b9770e;font-weight:700">Your feedback</p>
-      <h1 style="margin:6px 0 0;font-size:24px;line-height:1.2;color:#241a3d;font-weight:700">How was your game with ${escapeHtml(dmName)}?</h1>
+  const first = String(name || '').trim().split(/\s+/)[0];
+  const base = String(url || 'https://ashtabletop.com/profile.html#me-review');
+  const [path, hash] = base.split('#');
+  const link = (params) => `${path}${path.includes('?') ? '&' : '?'}${params}${hash ? '#' + hash : ''}`;
+  const sentence = n === 1 ? `You just played your first session with ${dmName}.` : `You have played ${n} sessions with ${dmName}.`;
+  const star = (k) => `<td align="center" style="padding:0 3px"><a href="${escapeHtml(link('stars=' + k))}" style="display:block;text-decoration:none;line-height:1" title="${k} star${k === 1 ? '' : 's'}"><img src="https://ashtabletop.com/medie/star-3d.png" width="54" height="54" alt="${k} star${k === 1 ? '' : 's'}" style="display:block;border:0"></a><div style="font-size:11px;color:#7d6f9c;margin-top:4px">${k}</div></td>`;
+  const chip = (t) => `<a href="${escapeHtml(link('tag=' + encodeURIComponent(t)))}" style="display:inline-block;margin:0 6px 8px 0;padding:8px 13px;border-radius:999px;border:1px solid #4a3877;background-color:#2a1d47;color:#f3eefc;font-size:13px;font-weight:600;text-decoration:none">${escapeHtml(t)}</a>`;
+  const label = (num, text) => `<p style="margin:0 0 12px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#f2b84f;font-weight:700">${num} &middot; ${text}</p>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>How would you rate your experience with ${escapeHtml(dmName)}?</title></head>
+<body bgcolor="#120b1c" data-ash-brand="1" style="margin:0;padding:0;background-color:#120b1c;font-family:Arial,Helvetica,sans-serif">
+  <div style="display:none;max-height:0;overflow:hidden;color:#120b1c">${escapeHtml(sentence)} How would you rate your experience? It takes about a minute.</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#120b1c" style="background-color:#120b1c"><tr><td bgcolor="#120b1c" align="center" style="background-color:#120b1c;padding:24px 12px">
+   <table role="presentation" width="560" cellpadding="0" cellspacing="0" bgcolor="#1c1230" style="max-width:560px;width:100%;background-color:#1c1230;border-radius:20px;overflow:hidden;border:1px solid #3a2a5c">
+    <tr><td bgcolor="#6b46c1" style="background-color:#6b46c1;padding:22px 28px">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+        <td valign="middle" width="52"><img src="https://ashtabletop.com/medie/ash-token.png" width="42" height="42" alt="Ash Tabletop" style="display:block;border-radius:50%;border:2px solid #f2b84f"></td>
+        <td valign="middle" style="font-family:Poppins,'Segoe UI',Arial,sans-serif;font-size:19px;font-weight:700;color:#ffffff">Ash Tabletop</td>
+        <td valign="middle" align="right" style="font-size:13px;color:#ece4ff">Your feedback</td>
+      </tr></table>
     </td></tr>
-    <tr><td style="padding:28px 30px 26px">
-      <p style="margin:0 0 6px;font-size:16px;line-height:1.55;color:#241a3d">Hi ${escapeHtml(name || 'there')},</p>
-      <p style="margin:0 0 20px;font-size:16px;line-height:1.55;color:#5b5273">${escapeHtml(sentence)} Would you like to leave a review? Your honest words help other players find the right game and help ${escapeHtml(dmName)} keep getting better.</p>
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#faf7ff;border:1px solid #e4dcf3;border-radius:12px"><tr><td align="center" style="padding:18px 16px">
-        <div style="font-size:40px;line-height:1;font-weight:700;color:#b9770e">${escapeHtml(String(n))}</div>
-        <div style="margin-top:6px;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#5b5273;font-weight:700">${played}</div>
-      </td></tr></table>
-      <p style="margin:24px 0 12px;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#8a8199;font-weight:700">It takes about a minute</p>
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-        ${step(1, 'Give a star rating', 'From one to five stars.')}
-        ${step(2, 'Pick up to three qualities', `Choose what ${escapeHtml(dmName)} does best, like setting the mood or telling a great story.`)}
-        ${step(3, 'Add a few words', 'Tell us what the game was like for you.')}
-      </table>
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:10px 0 4px">
-        <a href="${escapeHtml(url)}" style="display:inline-block;background:#f2b84f;color:#1a1230;padding:14px 32px;border-radius:9px;text-decoration:none;font-weight:700;font-size:16px">Leave a review</a>
-      </td></tr></table>
-      <p style="margin:18px 0 0;font-size:14px;line-height:1.5;color:#8a8199;text-align:center">You choose whether your review also appears on the website.</p>
+    <tr><td bgcolor="#1c1230" align="center" style="background-color:#1c1230;padding:32px 32px 8px">
+      <img src="${escapeHtml(dmPicture)}" width="72" height="72" alt="${escapeHtml(dmName)}" style="display:block;margin:0 auto 14px;border-radius:50%;border:3px solid #f2b84f">
+      <h1 style="margin:0;font-family:Poppins,'Segoe UI',Arial,sans-serif;font-size:25px;line-height:1.25;color:#ffffff">How would you rate your experience with ${escapeHtml(dmName)}?</h1>
+      <p style="margin:12px 0 0;font-size:16px;line-height:1.55;color:#b9a9d9">Hi ${escapeHtml(first || 'there')}! ${escapeHtml(sentence)} Your honest review helps other players find the right table and helps ${escapeHtml(dmName)} keep getting better.</p>
     </td></tr>
-    <tr><td align="center" style="padding:16px 24px 20px;border-top:1px solid #e4dcf3;font-size:12px;line-height:1.6;color:#8a8199">
-      We will check in after each session you play until you leave a review.<br>
-      <a href="https://ashtabletop.com" style="color:#5b5273;text-decoration:underline">ashtabletop.com</a>
+    <tr><td bgcolor="#1c1230" style="background-color:#1c1230;padding:24px 32px 0">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#241a3d" style="background-color:#241a3d;border-radius:14px;border:1px solid #33285a"><tr><td bgcolor="#241a3d" align="center" style="background-color:#241a3d;padding:20px 16px 16px">
+        ${label(1, 'Tap your stars')}
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center"><tr>${[1, 2, 3, 4, 5].map(star).join('')}</tr></table>
+      </td></tr></table>
+    </td></tr>
+    <tr><td bgcolor="#1c1230" style="background-color:#1c1230;padding:16px 32px 0">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#241a3d" style="background-color:#241a3d;border-radius:14px;border:1px solid #33285a"><tr><td bgcolor="#241a3d" style="background-color:#241a3d;padding:20px 20px 12px">
+        ${label(2, `What does ${escapeHtml(dmName)} do best? Pick up to ${MAX_TAGS}`)}
+        <div>${REVIEW_TAGS.map(chip).join('')}</div>
+      </td></tr></table>
+    </td></tr>
+    <tr><td bgcolor="#1c1230" style="background-color:#1c1230;padding:16px 32px 0">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#241a3d" style="background-color:#241a3d;border-radius:14px;border:1px solid #33285a"><tr><td bgcolor="#241a3d" style="background-color:#241a3d;padding:20px">
+        ${label(3, 'Tell us about your game')}
+        <a href="${escapeHtml(base)}" style="display:block;text-decoration:none;border:1px solid #4a3877;border-radius:10px;background-color:#1c1230;padding:16px 14px;min-height:60px;font-size:14px;line-height:1.5;color:#7d6f9c">What was the session like for you? A favorite moment, the vibe at the table...</a>
+      </td></tr></table>
+    </td></tr>
+    <tr><td bgcolor="#1c1230" align="center" style="background-color:#1c1230;padding:24px 32px 8px">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center"><tr><td bgcolor="#f2b84f" style="background-color:#f2b84f;border-radius:12px"><a href="${escapeHtml(base)}" style="display:inline-block;background-color:#f2b84f;color:#1c1230;font-family:Poppins,'Segoe UI',Arial,sans-serif;font-size:16px;font-weight:700;text-decoration:none;padding:15px 34px;border-radius:12px">Leave my review</a></td></tr></table>
+      <p style="margin:14px 0 0;font-size:13px;line-height:1.5;color:#b9a9d9">Your review can be sent once all three parts are filled in: stars, at least one quality, and a few words.</p>
+    </td></tr>
+    <tr><td bgcolor="#1c1230" align="center" style="background-color:#1c1230;padding:10px 32px 28px;font-size:13px;color:#7d6f9c">You choose whether your review also appears on the website.</td></tr>
+    <tr><td bgcolor="#120b1c" align="center" style="background-color:#120b1c;padding:24px 28px 26px;font-family:'Segoe UI',Arial,sans-serif">
+      <a href="https://ashtabletop.com" style="color:#f2b84f;font-size:13px;font-weight:700;text-decoration:none;margin:0 9px">Find a Table</a>
+      <a href="https://ashtabletop.com/player.html" style="color:#f2b84f;font-size:13px;font-weight:700;text-decoration:none;margin:0 9px">My Games</a>
+      <a href="https://ashtabletop.com/ash.html#tip" style="color:#f2b84f;font-size:13px;font-weight:700;text-decoration:none;margin:0 9px">Tip Your DM</a>
+      <div style="font-size:12px;color:#7d6f9c;margin-top:12px">We'll check in after each session you play until you leave a review.</div>
     </td></tr>
    </table>
   </td></tr></table></body></html>`;

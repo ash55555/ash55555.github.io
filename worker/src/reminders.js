@@ -15,7 +15,31 @@ function untilText(ms) {
   return `${d} day${d === 1 ? '' : 's'}${r ? ` ${r} hour${r === 1 ? '' : 's'}` : ''}`;
 }
 
-function playerEmail({ name, game, ts, tz, msLeft }) {
+// When a player's time zone is not known yet, show the time in a few common zones.
+function otherZones(ts) {
+  const d = new Date(ts);
+  const zones = [['America/New_York', 'New York'], ['America/Los_Angeles', 'Los Angeles'], ['Europe/London', 'London'], ['Europe/Berlin', 'Berlin'], ['Australia/Sydney', 'Sydney']];
+  return zones.map(([tz, city]) => {
+    try {
+      const t = new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit', weekday: 'short' }).format(d);
+      return `${city} ${t}`;
+    } catch { return ''; }
+  }).filter(Boolean).join(' \u00b7 ');
+}
+
+// "Bring a friend" box at the bottom of a reminder, only while the table has open seats.
+function friendRow(game, openSeats) {
+  const slug = String(game.key || '').split('::')[0];
+  const link = slug ? `https://ashtabletop.com/blog/campaign.html?slug=${encodeURIComponent(slug)}` : 'https://ashtabletop.com';
+  const group = String(game.title || '').split(', ').slice(1).join(', ') || 'Your table';
+  return `<tr><td align="center" style="background:#241a3d;padding:28px 32px">
+      <p style="margin:0 0 8px;font-size:20px;font-weight:700;color:#f3eefc">Bring a friend to the table \u{1F37B}</p>
+      <p style="margin:0 0 18px;font-size:15px;line-height:1.6;color:#b9a9d9">${escapeHtml(group)} still has ${openSeats} open seat${openSeats === 1 ? '' : 's'}. Share the link with someone who'd love to play with you.</p>
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center"><tr><td style="background:#9b6dff;border-radius:12px"><a href="${link}" style="display:inline-block;background:#9b6dff;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;padding:12px 26px;border-radius:12px">Share the Campaign</a></td></tr></table>
+    </td></tr>`;
+}
+
+export function playerEmail({ name, game, ts, tz, msLeft, openSeats = 0, others = [] }) {
   const w = when(ts, tz);
   const hours = Math.max(1, Math.round(msLeft / HOUR_MS) >= 23 ? 24 : Math.round(msLeft / HOUR_MS));
   const inText = hours === 24 ? 'in 24 hours' : `in ${hours} hour${hours === 1 ? '' : 's'}`;
@@ -32,12 +56,16 @@ function playerEmail({ name, game, ts, tz, msLeft }) {
         <p style="margin:0;font-size:13px;color:#b9a9d9;text-transform:uppercase;letter-spacing:.08em;font-weight:700">${escapeHtml(game.title)}</p>
         <p style="margin:6px 0 2px;font-size:22px;color:#ffffff;font-weight:700">${escapeHtml(w.day)}</p>
         <p style="margin:0;font-size:20px;color:#f2b84f;font-weight:700">${escapeHtml(w.time)}</p>
+        <div style="border-top:1px solid #4a3877;margin:16px 0 12px"></div>
+        <p style="margin:0;font-size:12px;color:#b9a9d9;text-transform:uppercase;letter-spacing:.08em;font-weight:700">\u{1F9D9} Who's playing \u00b7 ${others.length + 1} player${others.length ? 's' : ''}${game.max ? ` of ${game.max} seats` : ''}</p>
+        <p style="margin:6px 0 0;font-size:15px;color:#ffffff;line-height:1.6">${others.length ? others.map(escapeHtml).join(' \u00b7 ') + ' \u00b7 You' : 'Just you so far'}</p>
       </td></tr></table>
-      ${w.known ? '' : '<p style="margin:10px 0 0;font-size:13px;color:#b9a9d9">Times are in UTC. Your player page shows the game in your own time zone.</p>'}
+      ${w.known ? '' : `<p style="margin:10px 0 0;font-size:13px;color:#b9a9d9">${escapeHtml(otherZones(ts))}</p><p style="margin:4px 0 0;font-size:12px;color:#7d6f9c">Visit ashtabletop.com while signed in and future emails will show your own local time.</p>`}
       <p style="margin:18px 0 0;font-size:14px;color:#b9a9d9">If billing is on for this game, your card is charged $${escapeHtml(String(game.price))} one hour after the session starts. Can't make it? You can skip this session any time up to 1 hour before it starts, and you won't be charged.</p>
       <p style="margin:16px 0 0"><a href="https://ashtabletop.com/profile.html#me-schedule" style="display:inline-block;background:#f2b84f;color:#241407;font-weight:700;text-decoration:none;padding:12px 22px;border-radius:999px">See my schedule or skip</a></p>
       <p style="margin:22px 0 0">See you at the table. Roll well!</p>
     </td></tr>
+    ${openSeats > 0 ? friendRow(game, openSeats) : ''}
    </table>
   </td></tr></table></body></html>`;
 }
@@ -71,6 +99,10 @@ export async function runReminders(env, sendEmail) {
     const playing = await playingCount(env, mode, key, game, ts);
     const billed = gs.running && gs.startedAt && ts > gs.startedAt;
     const enough = playing >= game.min;
+    const openSeats = Math.max(0, (game.max || 0) - (game.legacyFilled || 0) - players.length);
+    // First names only for the player emails, never an email address.
+    const shownName = (p) => String(p.name || p.pname || '').trim();
+    const playingForEmail = players.filter((p) => !skips.has(p.uid));
     const playingNames = [];
     const skippedNames = [];
     for (const p of players) {
@@ -82,7 +114,8 @@ export async function runReminders(env, sendEmail) {
       if (!claim.meta || claim.meta.changes !== 1) continue;
       try {
         await sendEmail(env, p.email, `Reminder: ${game.title} is in 24 hours`,
-          playerEmail({ name: p.name || p.pname, game, ts, tz: p.tz, msLeft }));
+          playerEmail({ name: p.name || p.pname, game, ts, tz: p.tz, msLeft, openSeats,
+            others: playingForEmail.filter((o) => o.uid !== p.uid).map(shownName).filter(Boolean) }));
         report.players++;
       } catch (err) { console.error('reminder email failed', p.email, err && err.message); }
     }

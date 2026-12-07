@@ -395,4 +395,12 @@ CREATE TABLE IF NOT EXISTS withdrawals (
   cents INTEGER NOT NULL,
   created_at TEXT NOT NULL
 );
+
+-- A tip can go through either Stripe path too, same as a session charge (see charges.stripe_kind
+-- above) -- a 'recipient' GM's tips land on the platform's own balance and join the same
+-- recipientOwed ledger their session earnings already use, rather than a separate pot of money.
+ALTER TABLE tips ADD COLUMN stripe_kind TEXT;
+ALTER TABLE tips ADD COLUMN stripe_fee_cents INTEGER;
+ALTER TABLE tips ADD COLUMN stripe_available_on INTEGER;
+ALTER TABLE tips ADD COLUMN stripe_recipient_paid_at TEXT;
 CREATE INDEX IF NOT EXISTS idx_withdrawals_mode_time ON withdrawals (mode, created_at);

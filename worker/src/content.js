@@ -5,9 +5,15 @@
 
 import { verifyUser, cfg, notifyPlayer } from './pay.js';
 import { gmPayoutAccount } from './connect.js';
-import { gmStripePayoutAccount } from './stripe.js';
+import { gmStripeRecipientPayoutAccount } from './stripe.js';
 import { actorFor, MAX_GM_CAMPAIGNS, MAX_GM_SLOTS, cleanSlot, slotToUtc } from './owner.js';
 import { followersOf } from './follow.js';
+
+// A Stripe-provider campaign is bookable once its owner's Global Payouts account is ready.
+// Mirrors stripeAccountKind in pay.js (the charging-side version of this same check).
+async function stripeReady(env, uid) {
+  return !!(await gmStripeRecipientPayoutAccount(env, uid));
+}
 
 const MAX_BANNER_CHARS = 260000; // a landscape banner, base64 text (~190KB of image)
 const FIELDS = ['title', 'eyebrow', 'hook', 'intro', 'world', 'stakes', 'audience', 'tag'];
@@ -119,7 +125,7 @@ export async function handleContentPublic(request, env, corsHeaders) {
     out.gm = gm ? gm.slug : '';
     out.slots = publicSlots(row);
     // seats can be booked once their payout account is approved, on whichever provider this campaign actually uses
-    out.bookable = !!(await (row.provider === 'stripe' ? gmStripePayoutAccount(env, row.owner_uid) : gmPayoutAccount(env, row.owner_uid)));
+    out.bookable = !!(await (row.provider === 'stripe' ? stripeReady(env, row.owner_uid) : gmPayoutAccount(env, row.owner_uid)));
   }
   return json(out, 200, { 'Cache-Control': 'public, max-age=30', ...corsHeaders });
 }
@@ -149,7 +155,7 @@ export async function handleContentPublicList(request, env, corsHeaders) {
     if (!r.owner_uid) continue;
     const key = r.owner_uid + ':' + (r.provider || 'whop');
     if (key in ready) continue;
-    ready[key] = !!(await (r.provider === 'stripe' ? gmStripePayoutAccount(env, r.owner_uid) : gmPayoutAccount(env, r.owner_uid)));
+    ready[key] = !!(await (r.provider === 'stripe' ? stripeReady(env, r.owner_uid) : gmPayoutAccount(env, r.owner_uid)));
   }
   const campaigns = rows.map((r) => ({
     slug: r.slug, title: r.title, eyebrow: r.eyebrow, hook: r.hook, tag: r.tag || DEFAULT_TAG, type: cleanType(r.type),
