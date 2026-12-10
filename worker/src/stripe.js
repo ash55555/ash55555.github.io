@@ -171,6 +171,23 @@ export async function forwardToRecipient(env, recipientAccountId, cents, descrip
   return { ok: true, status: obp.data.status };
 }
 
+// The one number Stripe itself would agree a withdraw can really draw on, right now: the classic
+// balance's own "available" total (not "pending") plus whatever already sits in the Money
+// Management financial account -- the two pots forwardToRecipient's own 'balance' path draws from,
+// in that order (see that function's comments). Always read fresh from Stripe, never cached or
+// estimated, so anything built from this can never promise more than Stripe would actually pay out
+// this instant.
+export async function platformLiquidCents(env) {
+  const [bal, fas] = await Promise.all([
+    stripeFetch(env, '/balance'),
+    stripeGPFetch(env, '/v2/money_management/financial_accounts'),
+  ]);
+  const classic = ((bal.ok && bal.data.available) || []).reduce((n, a) => (a.currency === 'usd' ? n + a.amount : n), 0);
+  const fa = fas.ok && fas.data.data && fas.data.data[0];
+  const faAvailable = (fa && fa.balance && fa.balance.available && fa.balance.available.usd && fa.balance.available.usd.value) || 0;
+  return classic + faAvailable;
+}
+
 // The platform's own collected fees (every other GM's 5%), swept into the admin's own recipient
 // account automatically -- no button, nothing for her to click, same as how her own session
 // earnings already just show up. Called from the 5-minute cron (see scheduled() in index.js), so

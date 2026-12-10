@@ -15,7 +15,7 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { actorFor, loadOwners, inScope, slotToUtc, slugOfKey } from './owner.js';
 import { gmPayoutAccount } from './connect.js';
 import { gmStatus } from './gm.js';
-import { gmStripeRecipientPayoutAccount, forwardToRecipient, chargeStripe, refundStripe, stripeFetch, cfgStripe, getStripeIntent } from './stripe.js';
+import { gmStripeRecipientPayoutAccount, forwardToRecipient, chargeStripe, refundStripe, stripeFetch, cfgStripe, getStripeIntent, platformLiquidCents } from './stripe.js';
 
 const FIREBASE_JWKS_URL =
   'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
@@ -1587,6 +1587,13 @@ function tipFee(amount) {
 // passed) -- the only part a withdraw can really move right now. A row with no available_on yet
 // (still waiting on backfillStripeFees to catch up) is treated as not yet available, never as
 // already-clear, so this never shows a bigger "ready" number than Stripe itself would confirm.
+//
+// That per-row date is still only an estimate, though -- Stripe's own real, account-wide
+// settlement can lag behind it. So before this returns, it also asks Stripe directly (every single
+// call, never cached) how much is genuinely liquid right now across the two pots a withdraw can
+// draw from, and trims the "available" side down to fit if our own bookkeeping is ahead of that --
+// never splitting a single row, just leaving some of them for next time. This is what keeps "ready
+// to withdraw" always a live reflection of Stripe's own truth, not a locally-cached guess.
 async function recipientOwed(env, ownerUid) {
   const rows = (await env.DB.prepare(
     "SELECT mode, game, uid, session_ts, amount, stripe_fee_cents, stripe_available_on FROM charges WHERE provider='stripe' AND stripe_kind='recipient' AND status='paid' AND stripe_recipient_paid_at IS NULL"
@@ -1625,6 +1632,21 @@ async function recipientOwed(env, ownerUid) {
     // A tip for Ash herself (gm_slug 'ash') goes to her in full, same exemption tip.js's own fee
     // math already gives -- nobody else can own that slug, so this can never miss a real GM's cut.
     add(row, row.gm_slug === 'ash' ? 0 : Math.round((tipFee(row.amount) || 0) * 100), 'tip');
+  }
+  if (availableCents > 0) {
+    const liquid = await platformLiquidCents(env);
+    if (liquid < availableCents) {
+      let remaining = Math.max(0, liquid);
+      const trimmed = [];
+      for (const row of availableMine) {
+        if (row.netCents > remaining) continue; // doesn't fit yet -- leave it for next time
+        trimmed.push(row);
+        remaining -= row.netCents;
+      }
+      availableMine.length = 0;
+      availableMine.push(...trimmed);
+      availableCents = trimmed.reduce((n, r) => n + r.netCents, 0);
+    }
   }
   return { cents, rows: mine, availableCents, availableRows: availableMine };
 }
