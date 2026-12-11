@@ -1539,6 +1539,7 @@ body.pc-open { overflow: hidden; }
 
         <div class="slot-actions" style="justify-content:flex-start;margin-top:1.2em;">
           <button type="button" class="btn btn-primary" id="cc-save">Save campaign</button>
+          <button type="button" class="btn btn-danger" id="cc-delete" hidden>Delete campaign</button>
           <p class="slot-status" id="cc-save-status"></p>
         </div>
       </div>
@@ -4190,6 +4191,7 @@ window.AshSlots = (function () {
     document.getElementById('cc-banner-status').textContent = '';
 
     if (!slug) {
+      document.getElementById('cc-delete').hidden = true;
       document.getElementById('cc-f-title').value = '';
       document.getElementById('cc-f-eyebrow').value = '';
       document.getElementById('cc-f-hook').value = '';
@@ -4216,6 +4218,7 @@ window.AshSlots = (function () {
     document.getElementById('cc-view-link').href = viewUrl(slug);
     call('get', { slug: slug }).then(function (d) {
       if (seq !== editSeq) return; // a newer campaign was opened while this was loading
+      document.getElementById('cc-delete').hidden = false;
       currentType = d.type || 'campaign';
       currentProvider = d.provider || 'whop';
       document.getElementById('cc-f-title').value = d.title || '';
@@ -4358,6 +4361,27 @@ window.AshSlots = (function () {
         status.textContent = 'Saved. Live now.';
         status.className = 'slot-status success';
       });
+    }).catch(function (err) {
+      status.textContent = err.message;
+      status.className = 'slot-status error';
+    }).finally(function () {
+      btn.disabled = false;
+    });
+  });
+
+  document.getElementById('cc-delete').addEventListener('click', function () {
+    if (!current) return;
+    var status = document.getElementById('cc-save-status');
+    var title = document.getElementById('cc-f-title').value.trim() || 'this campaign';
+    if (!confirm('Permanently delete "' + title + '"? This can\'t be undone.')) return;
+    var btn = document.getElementById('cc-delete');
+    btn.disabled = true;
+    status.textContent = 'Deleting…';
+    status.className = 'slot-status';
+    call('delete', { slug: current }).then(function () {
+      document.getElementById('cc-editor').hidden = true;
+      document.getElementById('cc-grid').hidden = false;
+      loadList();
     }).catch(function (err) {
       status.textContent = err.message;
       status.className = 'slot-status error';

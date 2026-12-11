@@ -208,6 +208,20 @@ export async function handleContentAdmin(request, env, corsHeaders, origin, acti
       return json({ ...view(row, self), published: !!row.published, reserved: RESERVED_SLUGS.has(row.slug), ...(row.owner_uid ? { slots: parseSlots(row) } : {}) }, 200, corsHeaders);
     }
     if (action === 'save') return await saveCampaign(env, actor, body, self, corsHeaders);
+    if (action === 'delete') {
+      const slug = String(body.slug || '');
+      const row = await env.DB.prepare('SELECT * FROM campaign_content WHERE slug=?').bind(slug).first();
+      if (!row || !ownedBy(row, actor)) return json({ error: 'Not found' }, 404, corsHeaders);
+      // A campaign with real, still-enrolled players can't vanish out from under them by a
+      // mis-click -- its slots/roster have to be cleared first, same as every campaign that's
+      // actually been retired so far.
+      const active = await env.DB.prepare(
+        "SELECT COUNT(*) AS n FROM players WHERE status='active' AND (game=? OR game LIKE ? || '::%')"
+      ).bind(slug, slug).first();
+      if (active && active.n > 0) return json({ error: `This campaign still has ${active.n} active player${active.n === 1 ? '' : 's'}. Remove them from the roster first.` }, 400, corsHeaders);
+      await env.DB.prepare('DELETE FROM campaign_content WHERE slug=?').bind(slug).run();
+      return json({ ok: true }, 200, corsHeaders);
+    }
     // Sessions for a Game Master's campaign. (Ash's own sessions stay in Firebase, edited as before.)
     if (action === 'slots/list' || action === 'slots/save' || action === 'slots/delete') return await slotAction(env, actor, action, body, corsHeaders);
     // Every session of every campaign the caller owns, for the calendar and the players tab.
