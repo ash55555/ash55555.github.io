@@ -54,7 +54,7 @@
         api('confirm', { pbpId: d.pbpId }).then(function (r) {
           if (r.ok) { done = true; stepThanks(body, d.title); if (onJoined) onJoined(); return; }
           if (tries > 0) setTimeout(function () { confirm(tries - 1); }, 2500);
-          else note.textContent = 'We are still waiting for Whop to confirm your payment. If you were charged, it will be counted shortly.';
+          else note.textContent = 'We are still waiting for our payment provider to confirm your payment. If you were charged, it will be counted shortly.';
         }).catch(function () { if (tries > 0) setTimeout(function () { confirm(tries - 1); }, 2500); });
       }
       loadElements().then(function () {
