@@ -14,14 +14,15 @@ var AshNav = (function () {
     dice: { emoji: '\u{1F3B2}', color: '#a8702f' },
   };
   var KIND_LABEL = { declined: 'Card declined', extra_session: 'Extra session', tip: 'Tip', extra_session_removed: 'Session cancelled', skipped_admin: 'Session skipped', skipped_self: 'Session skipped', review_invite: 'How was your game?', removed: 'Removed from a game',
-    joined: 'New player', left: 'Left', skipped_player: 'Skipped', review: 'Review', new_account: 'New account', charge_failed: 'Charge failed', gave_up: 'Gave up', unknown: 'Check Whop', reminder: 'Reminder' };
+    joined: 'New player', left: 'Left', skipped_player: 'Skipped', review: 'Review', new_account: 'New account', gm_application: 'GM application', charge_failed: 'Charge failed', gave_up: 'Gave up', unknown: 'Check Whop', reminder: 'Reminder' };
   // Notifications that are about running the games. Only Ash's account ever gets these, and
   // clicking one goes to the admin page.
+  var ADMIN_TAB = { review: 'reviews', gm_application: 'applications' };
   function adminLink(n) {
     if (n.game) return 'admin.html#game=' + encodeURIComponent(n.game);
-    return 'admin.html#tab=' + (n.kind === 'review' ? 'reviews' : 'notifications');
+    return 'admin.html#tab=' + (ADMIN_TAB[n.kind] || 'notifications');
   }
-  var DM_KINDS = { joined: 1, left: 1, skipped_player: 1, review: 1, new_account: 1, charge_failed: 1, gave_up: 1, unknown: 1, reminder: 1 };
+  var DM_KINDS = { joined: 1, left: 1, skipped_player: 1, review: 1, new_account: 1, gm_application: 1, charge_failed: 1, gave_up: 1, unknown: 1, reminder: 1 };
   var ICON = {
     profile: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="8" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4.5 19.5c1.5-3.6 4.3-5.4 7.5-5.4s6 1.8 7.5 5.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
     schedule: '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 9.5h16M8 3.5v3M16 3.5v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M8 13h2.4M8 16.3h2.4M13.6 13H16M13.6 16.3H16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',

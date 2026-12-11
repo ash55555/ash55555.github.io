@@ -28,6 +28,7 @@
 <link rel="stylesheet" href="dm-profile.css?v=20261007a">
 <link rel="stylesheet" href="messages.css?v=20261126b">
 <link rel="stylesheet" href="tip.css?v=20261009b">
+<link rel="stylesheet" href="site-footer.css?v=20261211a">
 </head>
 <body data-gm-slug="ash">
 
@@ -438,7 +439,7 @@
     <div class="contact-inner">
       <p class="eyebrow">Get In Touch</p>
       <h2>Have a seat waiting for you.</h2>
-      <p class="section-sub">Ask about open seats or scheduling, or tell Ash you would like to become a DM. Ash replies straight to your inbox.</p>
+      <p class="section-sub">Ask about open seats or scheduling. Ash replies straight to your inbox. Want to run your own games here? <a href="apply.html" style="color: var(--gold); font-weight: 700;">Apply to be a Game Master</a>.</p>
       <div class="contact-actions">
         <button type="button" class="btn btn-primary btn-large js-email-trigger">
           <svg class="icon"><use href="#icon-mail"/></svg>
@@ -463,7 +464,7 @@
       <label for="email-field">Your email</label>
       <input id="email-field" type="email" name="email" required placeholder="you@example.com">
       <label for="message-field">Message</label>
-      <textarea id="message-field" name="message" rows="4" required placeholder="What would you like to ask or say? Applying to become a DM? Tell Ash a little about you."></textarea>
+      <textarea id="message-field" name="message" rows="4" required placeholder="What would you like to ask or say?"></textarea>
       <button type="submit" class="btn btn-primary">Send Message</button>
       <p class="modal-status" role="status" aria-live="polite"></p>
     </form>
@@ -534,7 +535,7 @@
 </footer>
 
 <script src="tz.js?v=20260927a"></script>
-<script src="nav-user.js?v=20261005b"></script>
+<script src="nav-user.js?v=20261211a"></script>
 <script src="script.js?v=20261024a"></script>
 <!-- Optional: quietly syncs live seat counts / paused games from Firebase
      onto the buttons above once Ash finishes Firebase setup. Does nothing
@@ -545,12 +546,12 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
 <script src="firebase-init.js"></script>
 <script src="joined-games.js?v=20261003a"></script>
-<script src="campaigns-data.js?v=20261021a"></script>
+<script src="campaigns-data.js?v=20261211a"></script>
 <script src="dynamic-campaigns.js?v=20261021a"></script>
 
 <script src="messages-ui.js?v=20261126b"></script>
-<script src="follow-ui.js?v=20261009a"></script>
-<script src="gm-catalog.js?v=20261017a"></script>
+<script src="follow-ui.js?v=20261211a"></script>
+<script src="gm-catalog.js?v=20261211a"></script>
 <script src="gm-theme.js?v=20261008a"></script>
 <script src="gm-render.js?v=20261008a"></script>
 <script src="tip-ui.js?v=20261110a"></script>
@@ -559,5 +560,6 @@
 document.querySelectorAll('.social-btn').forEach(function (a) { if (a.getAttribute('href') === '#') a.remove(); });
 if (!document.querySelector('.social-btn')) { var box = document.querySelector('.profile-socials'); if (box) box.remove(); }
 </script>
+<script src="site-footer.js?v=20261211b" defer></script>
 </body>
 </html>

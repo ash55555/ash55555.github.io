@@ -48,6 +48,14 @@ function clean(v, max) {
   return String(v == null ? '' : v).replace(/<[^>]*>/g, ' ').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/[ \t]+/g, ' ').trim().slice(0, max);
 }
 
+// A blank value means "not set" (null); anything else must be a whole number in range, or the save fails.
+function parseNullableInt(raw, lo, hi) {
+  if (raw === null || raw === undefined || raw === '') return { ok: true, value: null };
+  const n = Math.round(Number(raw));
+  if (!(Number.isInteger(n) && n >= lo && n <= hi)) return { ok: false };
+  return { ok: true, value: n };
+}
+
 function slugify(s) {
   return String(s || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'campaign';
 }
@@ -85,6 +93,12 @@ function view(row, origin, playerFee) {
     minPlayers: row.min_players > 0 ? row.min_players : DEFAULT_MIN_PLAYERS,
     openMode: row.open_mode === 'date' ? 'date' : 'now',
     openAt: row.open_mode === 'date' ? row.open_at : null,
+    levelMin: row.level_min || null,
+    levelMax: row.level_max || null,
+    sessionCountMin: row.session_count_min || null,
+    sessionCountMax: row.session_count_max || null,
+    sessionLength: row.session_length || '',
+    contentWarning: row.content_warning || '',
   };
   FIELDS.forEach((f) => { out[f] = row[f] || ''; });
   out.tag = row.tag || DEFAULT_TAG;
@@ -349,6 +363,42 @@ async function saveCampaign(env, actor, body, self, corsHeaders) {
     }
   }
 
+  // "Good to know" extras: a level range, an expected session-count range, a session length in
+  // the GM's own words, and a content warning. Every one of these is optional -- a blank field
+  // means "don't show this", not an error.
+  let levelMin = existing ? existing.level_min : null;
+  if (body.levelMin !== undefined) {
+    const r = parseNullableInt(body.levelMin, 1, 20);
+    if (!r.ok) return json({ error: 'Level must be between 1 and 20.' }, 400, corsHeaders);
+    levelMin = r.value;
+  }
+  let levelMax = existing ? existing.level_max : null;
+  if (body.levelMax !== undefined) {
+    const r = parseNullableInt(body.levelMax, 1, 20);
+    if (!r.ok) return json({ error: 'Level must be between 1 and 20.' }, 400, corsHeaders);
+    levelMax = r.value;
+  }
+  if (levelMin != null && levelMax != null && levelMin > levelMax) return json({ error: 'Starting level must be at or below ending level.' }, 400, corsHeaders);
+
+  let sessionCountMin = existing ? existing.session_count_min : null;
+  if (body.sessionCountMin !== undefined) {
+    const r = parseNullableInt(body.sessionCountMin, 1, 500);
+    if (!r.ok) return json({ error: 'Expected sessions must be between 1 and 500.' }, 400, corsHeaders);
+    sessionCountMin = r.value;
+  }
+  let sessionCountMax = existing ? existing.session_count_max : null;
+  if (body.sessionCountMax !== undefined) {
+    const r = parseNullableInt(body.sessionCountMax, 1, 500);
+    if (!r.ok) return json({ error: 'Expected sessions must be between 1 and 500.' }, 400, corsHeaders);
+    sessionCountMax = r.value;
+  }
+  if (sessionCountMin != null && sessionCountMax != null && sessionCountMin > sessionCountMax) return json({ error: 'The lower session estimate must be at or below the higher one.' }, 400, corsHeaders);
+
+  let sessionLength = existing ? existing.session_length : null;
+  if (body.sessionLength !== undefined) sessionLength = clean(body.sessionLength, 40) || null;
+  let contentWarning = existing ? existing.content_warning : null;
+  if (body.contentWarning !== undefined) contentWarning = clean(body.contentWarning, 300) || null;
+
   // A brand-new campaign's type is set once, from the type-picker screen, and never
   // changes after that — switching a live play-by-post to a scheduled campaign (or back)
   // would strand its members/sessions, so an update just keeps whatever it already was.
@@ -361,14 +411,14 @@ async function saveCampaign(env, actor, body, self, corsHeaders) {
 
   if (isNew) {
     await env.DB.prepare(
-      `INSERT INTO campaign_content (slug, title, eyebrow, hook, intro, world, stakes, audience, tag, type, provider, banner_id, banner_data, published, created_at, updated_at, owner_uid, price, min_players, open_mode, open_at)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-      .bind(slug, title, fields.eyebrow || '', fields.hook || '', fields.intro || '', fields.world || '', fields.stakes || '', fields.audience || '', fields.tag || DEFAULT_TAG, type, provider, bannerId, bannerData, published, now, now, actor.isAdmin ? null : actor.uid, price, minPlayers, openMode, openAt)
+      `INSERT INTO campaign_content (slug, title, eyebrow, hook, intro, world, stakes, audience, tag, type, provider, banner_id, banner_data, published, created_at, updated_at, owner_uid, price, min_players, open_mode, open_at, level_min, level_max, session_count_min, session_count_max, session_length, content_warning)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      .bind(slug, title, fields.eyebrow || '', fields.hook || '', fields.intro || '', fields.world || '', fields.stakes || '', fields.audience || '', fields.tag || DEFAULT_TAG, type, provider, bannerId, bannerData, published, now, now, actor.isAdmin ? null : actor.uid, price, minPlayers, openMode, openAt, levelMin, levelMax, sessionCountMin, sessionCountMax, sessionLength, contentWarning)
       .run();
   } else {
     await env.DB.prepare(
-      `UPDATE campaign_content SET title=?, eyebrow=?, hook=?, intro=?, world=?, stakes=?, audience=?, tag=?, banner_id=?, banner_data=?, published=?, updated_at=?, price=?, min_players=?, open_mode=?, open_at=? WHERE slug=?`)
-      .bind(title, fields.eyebrow ?? existing.eyebrow, fields.hook ?? existing.hook, fields.intro ?? existing.intro, fields.world ?? existing.world, fields.stakes ?? existing.stakes, fields.audience ?? existing.audience, fields.tag || existing.tag || DEFAULT_TAG, bannerId, bannerData, published, now, price, minPlayers, openMode, openAt, slug)
+      `UPDATE campaign_content SET title=?, eyebrow=?, hook=?, intro=?, world=?, stakes=?, audience=?, tag=?, banner_id=?, banner_data=?, published=?, updated_at=?, price=?, min_players=?, open_mode=?, open_at=?, level_min=?, level_max=?, session_count_min=?, session_count_max=?, session_length=?, content_warning=? WHERE slug=?`)
+      .bind(title, fields.eyebrow ?? existing.eyebrow, fields.hook ?? existing.hook, fields.intro ?? existing.intro, fields.world ?? existing.world, fields.stakes ?? existing.stakes, fields.audience ?? existing.audience, fields.tag || existing.tag || DEFAULT_TAG, bannerId, bannerData, published, now, price, minPlayers, openMode, openAt, levelMin, levelMax, sessionCountMin, sessionCountMax, sessionLength, contentWarning, slug)
       .run();
   }
   const row = await env.DB.prepare('SELECT * FROM campaign_content WHERE slug=?').bind(slug).first();

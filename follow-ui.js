@@ -29,10 +29,15 @@
     return n === 1 ? '1 follower' : n + ' followers';
   }
 
-  document.addEventListener('DOMContentLoaded', function () {
+  // Normally the GM's slug is already on <body> by the time the page loads, so this runs once on
+  // DOMContentLoaded. On a page that only learns the slug after its own async fetch (a campaign
+  // blog page), that code calls window.FollowUI.init() itself once it knows it; the mounted guard
+  // keeps either caller from building a second button on top of the first.
+  function init() {
     var mount = document.getElementById('follow-mount');
     var slug = document.body.getAttribute('data-gm-slug') || '';
-    if (!mount || !slug) return;
+    if (!mount || !slug || mount.dataset.mounted) return;
+    mount.dataset.mounted = '1';
 
     var btn = el('button', 'btn btn-ghost follow-btn');
     btn.type = 'button';
@@ -86,5 +91,8 @@
         .catch(function (err) { window.alert(err.message); })
         .then(function () { busy = false; btn.disabled = false; });
     });
-  });
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+  window.FollowUI = { init: init };
 })();

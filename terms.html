@@ -12,10 +12,12 @@
 <style>
   .terms { max-width: 760px; margin: 0 auto; padding: 2.5em 1.25em 4em; }
   .terms h1 { margin-bottom: .2em; }
-  .terms h2 { margin-top: 1.8em; }
+  .terms h2 { margin-top: 1.8em; scroll-margin-top: 90px; }
+  .terms h2:target { color: var(--gold); }
   .terms p, .terms li { line-height: 1.65; }
   .terms .updated { opacity: .7; font-size: .9rem; }
 </style>
+<link rel="stylesheet" href="site-footer.css?v=20261211a">
 </head>
 <body>
 
@@ -38,7 +40,7 @@
   <h2>Who this is with</h2>
   <p>Ash Tabletop is a paid Dungeons &amp; Dragons game-master service run by Ash. It is not affiliated with or endorsed by Wizards of the Coast.</p>
 
-  <h2>Joining a game and how you are charged</h2>
+  <h2 id="charges">Joining a game and how you are charged</h2>
   <ul>
     <li>To join a game you save a card on a secure payment page run by our payment provider, Whop. Your card details go to Whop, never to this website, and nothing is charged when you save the card.</li>
     <li>You are charged the session price shown for that game (for example $10) one hour after the start time of each session you have not skipped, for as long as you are in the game.</li>
@@ -46,23 +48,23 @@
     <li>You can see your card, your upcoming sessions and your charges on your player page at any time.</li>
   </ul>
 
-  <h2>Skipping and leaving</h2>
+  <h2 id="skipping">Skipping and leaving</h2>
   <ul>
     <li>You can skip any upcoming session, or leave the game, up to 1 hour before it starts. Skipped sessions are not charged.</li>
     <li>Inside the last hour, message Ash. Late changes are at Ash's discretion.</li>
     <li>If you leave, you are not charged for any session after you leave. You can rejoin later if there is a seat.</li>
   </ul>
 
-  <h2>Refunds</h2>
+  <h2 id="refunds">Refunds</h2>
   <ul>
     <li>If you were charged for a session you should not have been, or the session was cancelled by Ash, you will be refunded.</li>
     <li>To ask for a refund, email Ash through the contact form on ashtabletop.com. Refunds go back to the card you paid with.</li>
   </ul>
 
-  <h2>Declined cards</h2>
+  <h2 id="declined">Declined cards</h2>
   <p>If a charge is declined we will email you and try again a few times over the next days. You can update your card from your player page. If it still cannot be charged, Ash may pause your seat until it is sorted out.</p>
 
-  <h2>Privacy</h2>
+  <h2 id="privacy">Privacy</h2>
   <ul>
     <li>We keep your account email, the display name you chose, which games you joined, which sessions you skipped, and a record of your charges and your consent to be charged.</li>
     <li>Your display name, picture and pronouns are shown on the game page to anyone looking at that game, so people thinking of joining can see who is at the table. Your email is never shown.</li>
@@ -70,7 +72,7 @@
     <li>We do not sell your information. To have your data removed, message Ash.</li>
   </ul>
 
-  <h2>Questions</h2>
+  <h2 id="questions">Questions</h2>
   <p>Email Ash through the contact form on ashtabletop.com and it gets sorted out.</p>
 </main>
 
@@ -79,5 +81,6 @@
   <p>&copy; 2026 Ash Tabletop. Roll for initiative.</p>
 </footer>
 
+<script src="site-footer.js?v=20261211b" defer></script>
 </body>
 </html>

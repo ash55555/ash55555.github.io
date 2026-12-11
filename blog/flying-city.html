@@ -23,9 +23,10 @@
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Nunito:wght@400;600;700;800&family=Poppins:wght@700;800;900&display=swap" rel="stylesheet">
 
 <link rel="stylesheet" href="../style.css?v=20261024a">
-<link rel="stylesheet" href="../blog.css">
+<link rel="stylesheet" href="../blog.css?v=20261211e">
+<link rel="stylesheet" href="../site-footer.css?v=20261211a">
 </head>
-<body class="theme-flying-city" data-campaign-slug="flying-city">
+<body class="theme-flying-city" data-campaign-slug="the-prophecy-of-the-flying-city">
 
 <svg style="display:none">
   <symbol id="icon-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></symbol>
@@ -54,7 +55,11 @@
       <a href="../#pricing">Pricing</a>
       <a href="../#reviews">Reviews</a>
       <a href="../#contact">Contact</a>
-      <a class="nav-cta js-email-trigger" href="../ash.html#contact">Email Ash</a>
+      <div class="nav-auth">
+        <button type="button" class="nav-login js-signup-trigger" data-mode="login">Log In</button>
+        <button type="button" class="nav-cta js-signup-trigger" data-mode="signup">Sign Up</button>
+        <div class="nu-mount" id="nav-user" hidden></div>
+      </div>
     </div>
   </nav>
 </header>
@@ -65,6 +70,8 @@
 </a>
 
 <main>
+  <div class="article-layout">
+  <div class="article-main">
   <section class="article-hero">
     <div class="article-hero-frame">
       <img class="article-hero-img" id="cc-banner" src="../medie/2139d310-c69b-4c0e-b8a0-2eded9ce8094%20%281%29.webp" alt="The Prophecy of the Flying City banner art">
@@ -73,6 +80,11 @@
       <p class="eyebrow" id="cc-eyebrow">Political Intrigue · Buried City</p>
       <h1 id="cc-title">The Prophecy of the Flying City</h1>
       <p class="article-hook" id="cc-hook">The grand city was supposed to soar into the heavens. Instead, it's buried beneath your feet, and its political factions are still fighting over the wreckage.</p>
+      <div class="article-hero-facts">
+        <span class="hero-fact"><svg class="icon icon-sm"><use href="#icon-dice"/></svg> Weekly Campaign</span>
+        <span class="hero-fact"><svg class="icon icon-sm"><use href="#icon-coin"/></svg> $10 / session</span>
+        <span class="hero-fact">Session Zero free</span>
+      </div>
     </div>
   </section>
 
@@ -102,11 +114,37 @@
       <p><em>The city is waiting for someone to finally shape its future. Will your party be the ones who do?</em></p>
     </div>
   </article>
+  </div>
 
-  <section class="article-schedule">
-    <h2>Session Time</h2>
+  <aside class="article-sidebar">
+  <div class="book-card" id="book-card">
+    <div class="book-top">
+      <span class="book-status" id="book-status" hidden></span>
+      <p class="book-price"><strong id="book-price">$10</strong><span id="book-price-unit">/ session</span></p>
+      <p class="book-fee" id="book-fee" hidden></p>
+    </div>
+
+    <div class="book-block" id="book-details-block" hidden>
+      <p class="book-label">Details</p>
+      <ul class="book-details" id="book-details"></ul>
+    </div>
+
+    <div class="book-block">
+      <p class="book-label">Game Master</p>
+      <a class="gm-card" href="#gm-about-section">
+        <img class="gm-card-avatar" id="gm-card-avatar" src="../medie/ash-token.png" alt="Ash">
+        <span class="gm-card-body">
+          <span class="gm-card-name" id="gm-card-name">Ash</span>
+          <span class="gm-card-pronouns" id="gm-card-pronouns" hidden></span>
+        </span>
+        <span class="gm-card-rating" id="gm-card-rating"></span>
+      </a>
+    </div>
+
+    <section class="article-schedule book-block">
+      <h2 class="book-label">Session Time</h2>
     <div class="session-list">
-      <button type="button" class="session-chip" data-campaign="flying-city" data-day="3" data-hour="18" data-minute="0" data-offset="1">
+      <button type="button" class="session-chip" data-campaign="the-prophecy-of-the-flying-city" data-day="3" data-hour="18" data-minute="0" data-offset="1">
         <svg class="icon icon-sm"><use href="#icon-clock"/></svg>
         <span class="session-text">
           <span class="session-main">Weekly session</span>
@@ -116,21 +154,53 @@
         <span class="session-chip-cta">Join</span>
       </button>
     </div>
-  </section>
+    </section>
 
-  <section class="blog-payment">
-    <h2>Ready to Join the Table?</h2>
-    <p class="blog-payment-price">
-      $10 per session · Session Zero is free
-    </p>
-    <div class="blog-payment-actions">
-      <button type="button" class="btn btn-primary btn-large js-email-trigger">
-        <svg class="icon"><use href="#icon-mail"/></svg>
-        Email Ash
-      </button>
-    </div>
-  </section>
+    <p class="book-notice" id="book-notice" hidden></p>
+    <button type="button" class="btn btn-primary btn-large session-join-btn" id="join-campaign-btn">Join Campaign</button>
+    <p class="book-fine" id="book-fine">Nothing is charged today. You only pay for sessions you play, and you can skip one up to an hour before.</p>
+    <button type="button" class="book-ask js-message-gm" id="book-ask" hidden></button>
+  </div>
+
+  <section class="blog-payment" hidden></section>
+  </aside>
+  </div>
 </main>
+
+<section class="gm-about" id="gm-about-section" hidden>
+  <div class="section-head">
+    <p class="eyebrow">About the Table</p>
+    <h2>Meet Your Game Master</h2>
+  </div>
+  <div class="gm-about-grid">
+    <div class="gm-stats-card" id="gm-stats-card"></div>
+    <div class="gm-about-copy">
+      <h3 class="gm-about-heading">About me</h3>
+      <p class="gm-about-tagline" id="gm-about-tagline" hidden></p>
+      <p class="gm-about-text" id="gm-about-text">Loading…</p>
+      <div class="gm-about-qualities" id="gm-about-qualities" hidden></div>
+      <p class="gm-about-plays" id="gm-about-plays" hidden></p>
+      <a class="gm-about-link" id="gm-about-link" href="#" hidden>View Full Profile &rarr;</a>
+    </div>
+  </div>
+</section>
+
+<section class="reviews" id="reviews" hidden>
+  <div class="section-head">
+    <p class="eyebrow">Party Feedback</p>
+    <h2>What Players Are Saying</h2>
+    <p class="section-sub">Straight from the people who sit at the table.</p>
+  </div>
+  <div class="reviews-marquee" id="reviews-marquee-mount"></div>
+</section>
+
+<section class="campaigns" id="more-games-section" hidden>
+  <div class="section-head">
+    <p class="eyebrow">Keep Looking</p>
+    <h2>More Games to Explore</h2>
+  </div>
+  <div class="campaign-grid" id="more-games-grid"></div>
+</section>
 
 <div class="modal" id="email-modal" hidden>
   <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="email-modal-title">
@@ -165,15 +235,68 @@
 <footer class="site-footer">
   <img class="footer-avatar" src="../medie/ash-token.png" alt="" width="32" height="32">
   <p>&copy; 2026 Ash Tabletop. Roll for initiative.</p>
+  <button type="button" class="link-button js-email-trigger">Email us</button>
 </footer>
 
+<div class="modal" id="signup-modal" hidden>
+  <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="signup-modal-title">
+    <button type="button" class="modal-close js-modal-close" aria-label="Close">
+      <svg class="icon"><use href="#icon-close"/></svg>
+    </button>
+    <h3 id="signup-modal-title">Get Notified About New Games</h3>
+    <p class="modal-sub" id="signup-modal-sub">Create a free account and get an email every time Ash opens a new game or session.</p>
+
+    <div id="signup-guest-view">
+      <button type="button" class="btn btn-google" id="signup-google-btn">
+        <svg class="icon" viewBox="0 0 48 48" width="18" height="18" aria-hidden="true">
+          <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3c-1.6 4.6-6 8-11.3 8-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.6 6.1 29.6 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.7-.4-3.5z"/>
+          <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.6 15.9 18.9 13 24 13c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.6 6.1 29.6 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/>
+          <path fill="#4CAF50" d="M24 44c5.5 0 10.4-1.9 14.3-5.1l-6.6-5.6c-2 1.5-4.6 2.5-7.7 2.5-5.3 0-9.7-3.4-11.3-8.1l-6.6 5.1C9.6 39.6 16.2 44 24 44z"/>
+          <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.1-4.1 5.4l6.6 5.6C41.4 35.8 44 30.4 44 24c0-1.3-.1-2.7-.4-3.5z"/>
+        </svg>
+        Continue with Google
+      </button>
+
+      <div class="modal-divider"><span>or</span></div>
+
+      <form id="signup-form">
+        <label for="signup-email">Email</label>
+        <input id="signup-email" type="email" name="email" required placeholder="you@example.com" autocomplete="email">
+        <label for="signup-password">Password</label>
+        <input id="signup-password" type="password" name="password" required placeholder="At least 6 characters" autocomplete="new-password" minlength="6">
+        <label for="signup-password-confirm" id="signup-confirm-label">Confirm Password</label>
+        <input id="signup-password-confirm" type="password" name="passwordConfirm" required placeholder="Re-enter your password" autocomplete="new-password" minlength="6">
+        <div class="g-recaptcha" id="signup-recaptcha" data-sitekey="6Ld-u8otAAAAAIms3pTww1E8rfstWjgqgOTU72xK"></div>
+        <button type="submit" class="btn btn-primary">Sign Up</button>
+        <button type="button" class="link-button modal-switch" id="signup-forgot" hidden>Forgot your password?</button>
+        <p class="modal-status" role="status" aria-live="polite"></p>
+      </form>
+      <button type="button" class="link-button modal-switch" id="signup-mode-toggle">Already have an account? Log in</button>
+    </div>
+
+    <div id="signup-member-view" hidden>
+      <div class="member-badge">✓ You're on the list</div>
+      <p class="modal-sub">Signed in as <strong id="signup-member-email"></strong>. You'll get an email whenever Ash opens a new game or session.</p>
+      <a class="btn btn-primary" href="../profile.html" style="width:100%; justify-content:center; margin-bottom:0.7em;">My profile</a>
+      <button type="button" class="btn btn-ghost" id="signup-logout-btn" style="width:100%; justify-content:center;">Log Out</button>
+    </div>
+  </div>
+</div>
+
 <script src="../tz.js?v=20260927a"></script>
+<script src="../nav-user.js?v=20261211a"></script>
 <script src="../script.js?v=20261024a"></script>
+<script src="https://www.google.com/recaptcha/api.js" async defer></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
 <script src="../firebase-init.js"></script>
-<script src="../campaigns-data.js?v=20261021a"></script>
-<script src="../campaign-content.js?v=20261009b"></script>
+<script src="../campaigns-data.js?v=20261211a"></script>
+<script src="../gm-catalog.js?v=20261211a"></script>
+<script src="../messages-ui.js?v=20261126b"></script>
+<script src="../follow-ui.js?v=20261211a"></script>
+<script src="../campaign-content.js?v=20261211e"></script>
 
+<script src="../site-footer.js?v=20261211b" defer></script>
 </body>
 </html>

@@ -25,6 +25,7 @@ import { noteAccount } from './accounts.js';
 import { handleContentAdmin, handleContentPublic, handleContentPublicList, handleContentBanner } from './content.js';
 import { handleFollow } from './follow.js';
 import { handlePbp, handlePbpStatus, runPendingPbp } from './pbp.js';
+import { handleApply } from './apply.js';
 
 const FIREBASE_JWKS_URL =
   'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
@@ -72,6 +73,9 @@ export default {
     }
     if (url.pathname.startsWith('/msg/')) {
       return handleMessages(request, env, corsHeaders, originOk ? requestOrigin : null, url.pathname.slice('/msg/'.length), sendEmail);
+    }
+    if (url.pathname.startsWith('/apply/')) {
+      return handleApply(request, env, corsHeaders, originOk ? requestOrigin : null, url.pathname.slice('/apply/'.length), sendEmail);
     }
     if (url.pathname.startsWith('/follow/')) {
       return handleFollow(request, env, corsHeaders, originOk ? requestOrigin : null, url.pathname.slice('/follow/'.length));

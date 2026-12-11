@@ -4,7 +4,7 @@
 // profile. For now the only GM is the account whose id is ADMIN_UID (Ash); more GMs are
 // added later by adding their ids to GM_UIDS.
 
-import { verifyUser } from './pay.js';
+import { verifyUser, cfg } from './pay.js';
 
 const QUALITY_IDS = ['welcoming', 'rulecool', 'prepped', 'lowpressure', 'beginner', 'story', 'roleplay', 'combat', 'humor', 'dark', 'cozy', 'puzzles', 'sandbox', 'safety', 'lgbtq', 'voices'];
 const QUESTION_IDS = ['became', 'comfort', 'newplayer', 'style', 'expect', 'session0', 'why', 'prep'];
@@ -83,6 +83,8 @@ export function cleanProfile(input) {
   });
   const socials = {};
   SOCIAL_IDS.forEach((k) => { const u = webUrl(p.socials && p.socials[k]); if (u) socials[k] = u; });
+  const identityTags = [];
+  (Array.isArray(p.identityTags) ? p.identityTags : []).forEach((t) => { const v = text(t, 30); if (v && !identityTags.includes(v) && identityTags.length < 10) identityTags.push(v); });
   return {
     name: text(p.name, 40),
     pronouns: text(p.pronouns, 30),
@@ -98,7 +100,73 @@ export function cleanProfile(input) {
     discord: webUrl(p.discord),
     avatar: picture(p.avatar, MAX_AVATAR_CHARS),
     banner: picture(p.banner, MAX_BANNER_CHARS),
+    identityTags,
   };
+}
+
+// Sessions at another Game Master's tables never count as Ash's own (same rule reviews.js uses).
+const NOT_A_GM_GAME = "NOT EXISTS (SELECT 1 FROM campaign_content cc WHERE cc.owner_uid IS NOT NULL AND (charges.game = cc.slug OR charges.game LIKE cc.slug || '::%'))";
+const HOUR = 3600 * 1000;
+
+function responseBucket(ms) {
+  if (ms < HOUR) return 'Under 1 hour';
+  if (ms < 6 * HOUR) return 'Within a few hours';
+  if (ms < 24 * HOUR) return 'Within a day';
+  if (ms < 72 * HOUR) return 'Within a few days';
+  return 'More than a few days';
+}
+
+// The numbers on a GM's public card, all worked out from what actually happened on the site --
+// nothing here is typed in by the GM, so nothing here can be padded.
+async function gmPublicStats(env, uid, isAsh, createdAt) {
+  const mode = cfg(env).mode;
+  const out = { memberSince: createdAt || null, sessionsHosted: 0, responseRate: null, responseTime: null };
+
+  // When they joined: the profile's own first save if that's recorded, otherwise the earliest real
+  // trace they left (signing the GM agreement, their first campaign, their first review). The
+  // earliest of those can only ever understate how long they've been here, never overstate it.
+  if (!out.memberSince) {
+    const r = await env.DB.prepare(
+      `SELECT MIN(d) AS d FROM (
+         SELECT MIN(signed_at) AS d FROM dm_agreements WHERE uid=?1
+         UNION ALL SELECT MIN(created_at) FROM campaign_content WHERE ${isAsh ? 'owner_uid IS NULL' : 'owner_uid=?1'}
+         UNION ALL ${isAsh ? 'SELECT MIN(created_at) FROM reviews WHERE mode=?2' : 'SELECT MIN(created_at) FROM gm_reviews WHERE gm_uid=?1 AND mode=?2'}
+       )`).bind(uid, mode).first();
+    out.memberSince = (r && r.d) || null;
+  }
+
+  // Sessions run here: every distinct session at their tables that at least one player paid for.
+  const s = isAsh
+    ? await env.DB.prepare(`SELECT COUNT(*) AS n FROM (SELECT DISTINCT game, session_ts FROM charges WHERE mode=? AND status='paid' AND refunded_amount < amount AND ${NOT_A_GM_GAME})`).bind(mode).first()
+    : await env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM (SELECT DISTINCT c.game, c.session_ts FROM charges c JOIN campaign_content cc
+         ON (c.game = cc.slug OR c.game LIKE cc.slug || '::%')
+       WHERE c.mode=? AND c.status='paid' AND c.refunded_amount < c.amount AND cc.owner_uid=?)`).bind(mode, uid).first();
+  out.sessionsHosted = (s && s.n) || 0;
+
+  // Response rate and time, from real messages over the last year: for every conversation someone
+  // opened with them, did they answer, and how long did the first answer take. A message still under
+  // two days old with no answer yet isn't held against them. Needs at least three conversations to
+  // say anything, so one slow reply can't define a brand-new GM.
+  const since = new Date(Date.now() - 365 * 24 * HOUR).toISOString();
+  const convs = (await env.DB.prepare(
+    `SELECT f.t0 AS t0, (SELECT MIN(m.created_at) FROM messages m WHERE m.conv=f.conv AND m.from_uid=?1 AND m.created_at > f.t0) AS t1
+     FROM (SELECT conv, MIN(created_at) AS t0 FROM messages WHERE to_uid=?1 AND created_at > ?2 GROUP BY conv) f`).bind(uid, since).all()).results || [];
+  let counted = 0;
+  const delays = [];
+  convs.forEach((c) => {
+    const t0 = Date.parse(c.t0);
+    if (c.t1) { counted++; delays.push(Date.parse(c.t1) - t0); }
+    else if (Date.now() - t0 > 48 * HOUR) counted++;
+  });
+  if (counted >= 3) {
+    out.responseRate = Math.round((delays.length / counted) * 100);
+    if (delays.length) {
+      delays.sort((a, b) => a - b);
+      out.responseTime = responseBucket(delays[Math.floor(delays.length / 2)]);
+    }
+  }
+  return out;
 }
 
 function slugFor(env, user) {
@@ -110,11 +178,13 @@ export async function handleGm(request, env, corsHeaders, origin, action, verify
   if (action === 'public' && request.method === 'GET') {
     const slug = new URL(request.url).searchParams.get('slug') || '';
     if (!/^[a-z0-9-]{1,40}$/.test(slug)) return json({ error: 'Not found' }, 404, corsHeaders);
-    const row = await env.DB.prepare('SELECT data FROM gm_profiles WHERE slug=?').bind(slug).first();
+    const row = await env.DB.prepare('SELECT uid, data, created_at FROM gm_profiles WHERE slug=?').bind(slug).first();
     if (!row) return json({ profile: null }, 200, corsHeaders, { 'Cache-Control': 'public, max-age=30' });
     let profile = null;
     try { profile = JSON.parse(row.data); } catch { profile = null; }
-    return json({ profile }, 200, corsHeaders, { 'Cache-Control': 'public, max-age=30' });
+    let stats = null;
+    try { stats = await gmPublicStats(env, row.uid, slug === 'ash', row.created_at); } catch { stats = null; }
+    return json({ profile, stats }, 200, corsHeaders, { 'Cache-Control': 'public, max-age=60' });
   }
 
   // A Game Master's picture, as an ordinary image address (the home page uses it).
@@ -164,13 +234,13 @@ export async function handleGm(request, env, corsHeaders, origin, action, verify
     if (!profile.name) return json({ error: 'Please add your name first.' }, 400, corsHeaders);
     const slug = slugFor(env, user);
     const now = new Date().toISOString();
-    // player_fee is only ever set on a genuinely new row (see the column's own comment in
-    // schema.sql) -- the ON CONFLICT branch never mentions it, so saving an existing profile again
-    // can never change it either way.
+    // player_fee and created_at are only ever set on a genuinely new row (see each column's own
+    // comment in schema.sql) -- the ON CONFLICT branch never mentions either, so saving an
+    // existing profile again can never change them.
     await env.DB.prepare(
-      `INSERT INTO gm_profiles (uid, slug, data, updated_at, player_fee) VALUES (?,?,?,?,1)
+      `INSERT INTO gm_profiles (uid, slug, data, updated_at, created_at, player_fee) VALUES (?,?,?,?,?,1)
        ON CONFLICT(uid) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at`)
-      .bind(user.sub, slug, JSON.stringify(profile), now).run();
+      .bind(user.sub, slug, JSON.stringify(profile), now, now).run();
 
     // A GM's picture here is their public face. Players should see that same picture
     // everywhere else too (chat, rosters, their own nav), not whatever was left over on

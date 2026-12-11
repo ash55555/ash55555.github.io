@@ -416,3 +416,37 @@ ALTER TABLE gm_profiles ADD COLUMN player_fee INTEGER;
 -- gm_profiles.player_fee set -- kept apart from `amount` so a GM's own share (amount minus their
 -- cut) is never touched by it; this money is never anyone's but the platform's.
 ALTER TABLE charges ADD COLUMN player_fee_cents INTEGER;
+
+-- Extra facts a GM can optionally fill in for a campaign, shown in its "Good to Know" list: the
+-- party's level range, about how many sessions the whole story is expected to take (left blank for
+-- an ongoing campaign with no planned end, and meaningless for a one-shot), about how long one
+-- session runs, and a content warning. All optional and NULL-safe -- a campaign with none of these
+-- set simply shows none of them, exactly as it did before this column existed.
+ALTER TABLE campaign_content ADD COLUMN level_min INTEGER;
+ALTER TABLE campaign_content ADD COLUMN level_max INTEGER;
+ALTER TABLE campaign_content ADD COLUMN session_count_min INTEGER;
+ALTER TABLE campaign_content ADD COLUMN session_count_max INTEGER;
+ALTER TABLE campaign_content ADD COLUMN session_length TEXT;
+ALTER TABLE campaign_content ADD COLUMN content_warning TEXT;
+
+-- Set the very first time this person ever saves a GM profile (see the 'save' action in gm.js)
+-- and never touched again after that -- real tenure, not a guess. NULL on every row from before
+-- this column existed; for those already-onboarded GMs the public profile read falls back to the
+-- earliest dm_agreements.signed_at for their uid, which is also a real, already-recorded date
+-- (signing the GM agreement is how someone becomes a GM here in the first place).
+ALTER TABLE gm_profiles ADD COLUMN created_at TEXT;
+
+-- Applications from people who want to run games here (apply.html). Only Ash reads them, in the
+-- Applications tab of admin.html. answers is JSON (experience, systems, platforms, languages, paid,
+-- about, link, timezone). status: new -> read -> archived. uid is set when the applicant was signed in.
+CREATE TABLE IF NOT EXISTS gm_applications (
+  id TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  answers TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'new',
+  uid TEXT,
+  ip_hash TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_gm_applications_created ON gm_applications(created_at);

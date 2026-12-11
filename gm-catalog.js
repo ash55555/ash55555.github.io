@@ -13,6 +13,9 @@
   var SYSTEMS = ['D&D 5e', 'D&D 5.5 (2024)', 'Pathfinder 2e', 'Call of Cthulhu', 'Vampire: The Masquerade', 'Blades in the Dark', 'Starfinder', 'Shadowrun', 'Savage Worlds', 'Dungeon Crawl Classics', 'Other TTRPG systems'];
   var LANGUAGES = ['English', 'Spanish', 'French', 'German', 'Portuguese', 'Italian', 'Dutch', 'Arabic', 'Polish', 'Russian', 'Turkish', 'Japanese', 'Korean', 'Chinese', 'Hindi', 'Filipino'];
 
+  // Optional, self-chosen identity and credential tags a GM can show on their profile.
+  var IDENTITY_TAGS = ['BIPOC', 'Black', 'Hispanic/Latinx', 'Asian', 'Indigenous', 'LGBTQ+', 'Woman-Owned', 'Veteran', 'Published Writer', 'Game Designer', 'Voice Actor', 'Educator'];
+
   // "My tables are..." (a GM picks up to four).
   var QUALITIES = [
     { id: 'welcoming', emoji: '🌈', label: 'Welcoming to everyone.' },
@@ -90,7 +93,7 @@
   };
 
   window.GmCatalog = {
-    SYSTEMS: SYSTEMS, LANGUAGES: LANGUAGES,
+    SYSTEMS: SYSTEMS, LANGUAGES: LANGUAGES, IDENTITY_TAGS: IDENTITY_TAGS,
     TOOLS: TOOLS, QUALITIES: QUALITIES, QUESTIONS: QUESTIONS, SOCIALS: SOCIALS, ICONS: ICONS, ASH_DEFAULT: ASH_DEFAULT,
     quality: function (id) { return QUALITIES.filter(function (q) { return q.id === id; })[0] || null; },
     question: function (id) { return QUESTIONS.filter(function (q) { return q.id === id; })[0] || null; }

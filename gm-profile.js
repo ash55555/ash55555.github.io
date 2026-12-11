@@ -204,6 +204,7 @@
   }
   function renderSystems() { renderPicks('systems', 'gm-systems', C.SYSTEMS); }
   function renderLanguages() { renderPicks('languages', 'gm-languages', C.LANGUAGES); }
+  function renderIdentityTags() { renderPicks('identityTags', 'gm-identity-tags', C.IDENTITY_TAGS); }
 
   // ------------------------------------------------------------------ qualities
   function renderQualities() {
@@ -368,7 +369,7 @@
 
   // ------------------------------------------------------------------ the whole form
   function fill() {
-    p.tools = p.tools || []; p.systems = p.systems || []; p.languages = p.languages || []; p.qualities = p.qualities || []; p.questions = p.questions || []; p.socials = p.socials || {};
+    p.tools = p.tools || []; p.systems = p.systems || []; p.languages = p.languages || []; p.qualities = p.qualities || []; p.questions = p.questions || []; p.socials = p.socials || {}; p.identityTags = p.identityTags || [];
     $('gm-name').value = p.name || '';
     $('gm-pronouns').value = p.pronouns || '';
     $('gm-tagline').value = p.tagline || '';
@@ -380,6 +381,7 @@
     renderTools();
     renderSystems();
     renderLanguages();
+    renderIdentityTags();
     renderQualities();
     renderQuestions();
     renderSocials();
@@ -424,7 +426,7 @@
       renderTools();
     });
     $('gm-tool-custom').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('gm-tool-add').click(); } });
-    [['system', 'systems', 40, renderSystems], ['language', 'languages', 30, renderLanguages]].forEach(function (x) {
+    [['system', 'systems', 40, renderSystems], ['language', 'languages', 30, renderLanguages], ['identity-tag', 'identityTags', 30, renderIdentityTags]].forEach(function (x) {
       $('gm-' + x[0] + '-add').addEventListener('click', function () {
         var v = $('gm-' + x[0] + '-custom').value.trim().slice(0, x[2]);
         if (v && p[x[1]].indexOf(v) === -1) p[x[1]].push(v);

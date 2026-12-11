@@ -206,6 +206,37 @@
   .ag-pill.active { color: #7fd99a; border-color: rgba(127,217,154,.6); background: rgba(127,217,154,.12); }
   .ag-pill.soon { color: var(--gold); border-color: rgba(242,184,79,.6); background: rgba(242,184,79,.12); }
   .ag-pill.expired { color: #ff9db0; border-color: rgba(255,157,176,.6); background: rgba(255,157,176,.12); }
+  /* GM applications (owner only) */
+  .apl-head { display: flex; align-items: center; justify-content: space-between; gap: .8em; flex-wrap: wrap; margin-bottom: .6em; }
+  .apl-head h2 { margin: 0; }
+  .apl-filter { display: inline-flex; gap: .3em; padding: .25em; border-radius: 999px; border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.04); }
+  .apl-filter button { font: inherit; font-size: .84rem; font-weight: 800; color: var(--text-muted); background: none; border: 0; border-radius: 999px; padding: .4em 1em; cursor: pointer; }
+  .apl-filter button[aria-pressed="true"] { background: var(--gold); color: #241407; }
+  .apl-list { display: grid; gap: 1em; }
+  .apl-card { padding: 1.15em 1.25em; border-radius: 18px; border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.05); }
+  .apl-card.is-new { border-color: rgba(242,184,79,.65); box-shadow: 0 0 0 1px rgba(242,184,79,.25), 0 10px 30px rgba(242,184,79,.08); }
+  .apl-top { display: flex; align-items: flex-start; gap: .6em 1em; flex-wrap: wrap; }
+  .apl-who { flex: 1 1 240px; min-width: 0; }
+  .apl-who b { display: block; font-size: 1.12rem; }
+  .apl-who span { font-size: .85rem; color: var(--text-muted); overflow-wrap: anywhere; }
+  .apl-tags { display: flex; gap: .4em; flex-wrap: wrap; align-items: center; }
+  .apl-date { font-size: .8rem; color: var(--text-muted); }
+  .ag-pill.new { color: var(--gold); border-color: rgba(242,184,79,.6); background: rgba(242,184,79,.12); }
+  .ag-pill.acct { color: #cbb6ff; border-color: rgba(155,109,255,.6); background: rgba(155,109,255,.14); }
+  .ag-pill.archived { color: var(--text-muted); border-color: rgba(255,255,255,.3); }
+  .apl-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .6em; margin: .9em 0 .2em; }
+  .apl-facts div { padding: .55em .8em; border-radius: 12px; background: rgba(10,6,24,.35); border: 1px solid rgba(255,255,255,.1); }
+  .apl-facts span { display: block; font-size: .68rem; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; color: var(--gold); margin-bottom: .15em; }
+  .apl-facts b { font-size: .92rem; }
+  .apl-group { margin-top: .75em; }
+  .apl-group > span { display: block; font-size: .7rem; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); margin-bottom: .35em; }
+  .apl-chips { display: flex; flex-wrap: wrap; gap: .35em; }
+  .apl-chips i { font-style: normal; font-size: .82rem; font-weight: 700; padding: .28em .75em; border-radius: 999px; border: 1px solid rgba(255,255,255,.22); background: rgba(255,255,255,.05); }
+  .apl-about { margin: .3em 0 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; font-size: .95rem; }
+  .apl-link { overflow-wrap: anywhere; color: var(--gold); font-weight: 700; font-size: .9rem; }
+  .apl-actions { display: flex; gap: .5em; flex-wrap: wrap; margin-top: 1em; padding-top: .9em; border-top: 1px solid rgba(255,255,255,.12); }
+  .apl-actions a.pay-mini { text-decoration: none; display: inline-flex; align-items: center; }
+  .apl-empty { padding: 1.4em; text-align: center; color: var(--text-muted); border: 1px dashed rgba(255,255,255,.2); border-radius: 16px; }
   .field-hidden { display: none !important; }
   .seat-bar { display: flex; align-items: center; gap: 1em; margin: .4em 0 1em; padding: .8em 1.1em; border: 1px solid rgba(127,217,154,.45); border-radius: 14px; background: linear-gradient(90deg, rgba(127,217,154,.14), rgba(127,217,154,.03)); }
   .seat-bar.full { border-color: rgba(255,154,154,.5); background: linear-gradient(90deg, rgba(255,154,154,.16), rgba(255,154,154,.03)); }
@@ -270,7 +301,7 @@
   .note-kind { font-size: .76rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; border-radius: 999px; padding: .35em .8em; text-align: center; background: rgba(155,109,255,.2); color: #cbb6ff; }
   .note-kind.charge_failed, .note-kind.gave_up, .note-kind.unknown { background: rgba(224,85,111,.2); color: #ff9db0; }
   .note-kind.joined { background: rgba(127,217,154,.18); color: #7fd99a; }
-  .note-kind.skipped_player, .note-kind.review, .note-kind.new_account { background: rgba(242,184,79,.18); color: #f2b84f; }
+  .note-kind.skipped_player, .note-kind.review, .note-kind.new_account, .note-kind.gm_application { background: rgba(242,184,79,.18); color: #f2b84f; }
   .note-kind.left { background: rgba(242,184,79,.18); color: var(--gold); }
   .note-title { font-weight: 800; font-size: 1.08rem; }
   .note-body { color: var(--text-muted); font-size: .95rem; white-space: pre-line; margin-top: .3em; }
@@ -603,6 +634,9 @@
   }
   .cc-banner-btn:hover .cc-banner-overlay { opacity: 1; background: rgba(0,0,0,.45); }
   .cc-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 1em; }
+  .cc-range { display: flex; align-items: center; gap: .6em; }
+  .cc-range input { flex: 1; min-width: 0; }
+  .cc-range span { color: var(--text-muted); font-size: .85rem; font-weight: 700; }
   .cc-count { font-size: .7rem; color: var(--text-muted); text-align: right; margin-top: .25em; }
   .cc-hint { font-size: .78rem; color: var(--text-muted); margin: .5em 0 0; }
   .cc-hint.warn { color: var(--danger); font-weight: 700; }
@@ -887,6 +921,11 @@ body.pc-open { overflow: hidden; }
         <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 3.5h8.5L19 8v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-16a1 1 0 0 1 1-.5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 3.8V8.5h4.8M8.5 13h7M8.5 16.5h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
         <span>GM Agreements</span>
       </button>
+      <button type="button" class="me-rail-btn" data-tab="applications" aria-current="false" aria-label="GM applications">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="10" cy="8.5" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 20c1.1-3.5 3.6-5.3 6.5-5.3 1.4 0 2.7.4 3.8 1.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M18 13.5v6M15 16.5h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <span>GM Applications</span>
+        <span class="msg-rail-badge" id="admin-apl-badge" hidden></span>
+      </button>
       </div>
      </nav>
 
@@ -920,6 +959,29 @@ body.pc-open { overflow: hidden; }
         <h2>Signed agreements</h2>
         <p class="slot-status" id="ag-list-status"></p>
         <div id="ag-list" class="ag-list"></div>
+      </div>
+    </div>
+
+    <div class="me-panel" data-panel="applications" hidden>
+      <div class="pay-box" style="margin-bottom:1.4em;">
+        <h2>🧙 Game Master Applications</h2>
+        <p class="note">People who filled in the "Apply to be a Game Master" form. Only you can see this. When someone looks like a good fit, message or email them, then send them the GM Agreement link from the GM Agreements tab.</p>
+        <div class="ag-link-row">
+          <input type="text" id="apl-link" readonly value="https://ashtabletop.com/apply.html">
+          <button type="button" class="btn btn-primary" id="apl-copy">Copy link</button>
+          <a class="btn btn-ghost" href="apply.html" target="_blank" rel="noopener">Open it</a>
+        </div>
+      </div>
+      <div class="pay-box">
+        <div class="apl-head">
+          <h2>Applications</h2>
+          <div class="apl-filter" id="apl-filter">
+            <button type="button" data-view="inbox" aria-pressed="true">Inbox</button>
+            <button type="button" data-view="archived" aria-pressed="false">Archived</button>
+          </div>
+        </div>
+        <p class="slot-status" id="apl-status"></p>
+        <div id="apl-list" class="apl-list"></div>
       </div>
     </div>
 
@@ -1304,9 +1366,21 @@ body.pc-open { overflow: hidden; }
       <label class="gm-field"><textarea id="gm-bio" rows="6" maxlength="900" placeholder="Hello! I'm..."></textarea><small id="gm-bio-count">0 / 900</small></label>
     </section>
 
+    <!-- 4b -->
+    <section class="gm-card">
+      <h2><span class="gm-step">5</span> Identity &amp; credentials <em>(optional)</em></h2>
+      <p class="gm-help">Anything you'd like players to know about who you are. Entirely optional, only shows if you add one.</p>
+      <div class="gm-chips" id="gm-identity-tags"></div>
+      <div class="gm-add">
+        <input id="gm-identity-tag-custom" type="text" maxlength="30" placeholder="Something else? Type it here">
+        <button type="button" class="gm-pill" id="gm-identity-tag-add">Add</button>
+      </div>
+      <p class="gm-help">Your time on the site, sessions run, response rate and response time are worked out for you from your real games and messages, so there's nothing to fill in for those.</p>
+    </section>
+
     <!-- 5 -->
     <section class="gm-card">
-      <h2><span class="gm-step">5</span> My tables are...</h2>
+      <h2><span class="gm-step">6</span> My tables are...</h2>
       <p class="gm-help">Describe your table. Pick up to <strong>four</strong> qualities from the list.</p>
       <div class="gm-quality-pick">
         <select id="gm-quality-select" aria-label="Add a quality"></select>
@@ -1318,27 +1392,27 @@ body.pc-open { overflow: hidden; }
 
     <!-- 6 -->
     <section class="gm-card">
-      <h2><span class="gm-step">6</span> Questions for your visitors</h2>
+      <h2><span class="gm-step">7</span> Questions for your visitors</h2>
       <p class="gm-help">Choose up to <strong>three</strong> questions and answer them. They appear as boxes under your profile card.</p>
       <div id="gm-questions"></div>
     </section>
 
     <!-- 7 -->
     <section class="gm-card">
-      <h2><span class="gm-step">7</span> Find me online</h2>
+      <h2><span class="gm-step">8</span> Find me online</h2>
       <p class="gm-help">Add the links you have. Only the ones you fill in will show on your page.</p>
       <div class="gm-socials" id="gm-socials"></div>
     </section>
 
     <!-- 8 -->
     <section class="gm-card">
-      <h2><span class="gm-step">8</span> Chat button</h2>
+      <h2><span class="gm-step">9</span> Chat button</h2>
       <p class="gm-help">Every profile has a <strong>Chat with you</strong> button. When a player clicks it, they write you a message right here on the site. You read and answer in <strong>Messages</strong>, and you also get an email. There is nothing to set up.</p>
     </section>
 
     <!-- 9 -->
     <section class="gm-card" id="gmt-card">
-      <h2><span class="gm-step">9</span> Make it yours: colors and fonts</h2>
+      <h2><span class="gm-step">10</span> Make it yours: colors and fonts</h2>
       <p class="gm-help">Choose how your page looks to everyone who visits. Pick a ready-made theme or mix your own colors and fonts. The preview changes right away, and your page changes when you press <strong>That's it</strong> at the bottom.</p>
 
       <div class="gmt-preview" id="gmt-preview" aria-label="Preview of your page">
@@ -1469,6 +1543,32 @@ body.pc-open { overflow: hidden; }
             <label>Opens on</label>
             <input type="date" id="cc-f-openat">
             <p class="cc-hint">Seats can still be reserved right away. The page makes clear nothing starts until this date, and nobody is charged before then.</p>
+          </div>
+        </div>
+
+        <div class="cc-highlight purple" id="cc-goodtoknow">
+          <div class="cc-highlight-head"><span class="ico">ℹ️</span><h3>Good to know</h3></div>
+          <p class="cc-hint" style="margin:0 0 .9em;">Shown to players in the sidebar of the campaign page. Leave any of these blank to hide that line.</p>
+          <div class="cc-fields">
+            <div class="field">
+              <label>Party level range</label>
+              <div class="cc-range"><input type="number" id="cc-f-level-min" min="1" max="20" placeholder="1"><span>to</span><input type="number" id="cc-f-level-max" min="1" max="20" placeholder="10"></div>
+            </div>
+            <div class="field" id="cc-length-field">
+              <label>Expected length (sessions)</label>
+              <div class="cc-range"><input type="number" id="cc-f-sessions-min" min="1" max="500" placeholder="20"><span>to</span><input type="number" id="cc-f-sessions-max" min="1" max="500" placeholder="40"></div>
+              <p class="cc-hint">Leave both blank for an ongoing campaign with no planned end.</p>
+            </div>
+          </div>
+          <div class="cc-fields">
+            <div class="field">
+              <label>Session length</label>
+              <input type="text" id="cc-f-session-length" maxlength="40" placeholder="e.g. About 3 hours">
+            </div>
+            <div class="field">
+              <label>Content warning</label>
+              <input type="text" id="cc-f-content-warning" maxlength="300" placeholder="e.g. Body horror, themes of grief">
+            </div>
           </div>
         </div>
 
@@ -3505,7 +3605,7 @@ window.AshSlots = (function () {
 <script>
 (function () {
   var URL_BASE = 'https://ash-tabletop-announcements.ash-tabletop.workers.dev/pay/';
-  var LABELS = { agreement: 'Agreement', tip: 'Tip', report: 'Report', joined: 'New player', left: 'Left', skipped_player: 'Skipped', review: 'Review', new_account: 'New account', charge_failed: 'Charge failed', gave_up: 'Gave up', unknown: 'Check payment', reminder: 'Reminder' };
+  var LABELS = { agreement: 'Agreement', tip: 'Tip', report: 'Report', joined: 'New player', left: 'Left', skipped_player: 'Skipped', review: 'Review', new_account: 'New account', gm_application: 'GM application', charge_failed: 'Charge failed', gave_up: 'Gave up', unknown: 'Check payment', reminder: 'Reminder' };
   var listEl = document.getElementById('note-list');
 
   function call(action, extra) {
@@ -3537,7 +3637,7 @@ window.AshSlots = (function () {
     railDot.textContent = n > 9 ? '9+' : String(n || '');
   }
   // Where each kind of notification takes you when you click it (a game's own notices open that game instead).
-  var GO_TAB = { review: 'reviews', agreement: 'agreements', tip: 'finance', new_account: 'messages', reminder: 'calendar', charge_failed: 'campaigns', gave_up: 'campaigns', joined: 'campaigns', left: 'campaigns', skipped_player: 'campaigns' };
+  var GO_TAB = { review: 'reviews', agreement: 'agreements', gm_application: 'applications', tip: 'finance', new_account: 'messages', reminder: 'calendar', charge_failed: 'campaigns', gave_up: 'campaigns', joined: 'campaigns', left: 'campaigns', skipped_player: 'campaigns' };
   function goTab(name) {
     var btn = document.querySelector('.me-rail-btn[data-tab="' + name + '"]');
     if (!btn || btn.hidden || btn.offsetParent === null) return false;
@@ -4083,6 +4183,7 @@ window.AshSlots = (function () {
     document.getElementById('cc-time-single').hidden = isPbp;
     document.getElementById('cc-freq-field').hidden = isOneshot;
     document.getElementById('cc-minplayers-field').hidden = isPbp;
+    document.getElementById('cc-length-field').hidden = isPbp || isOneshot;
     document.getElementById('cc-price-label').textContent = isPbp ? 'Price to join' : 'Price per session';
     document.getElementById('cc-price-hint').textContent = isPbp
       ? '$5 minimum, no maximum. Paid once, when a player joins — never billed again.'
@@ -4206,6 +4307,12 @@ window.AshSlots = (function () {
       document.getElementById('cc-f-price').value = '';
       document.getElementById('cc-f-minplayers').value = '';
       document.getElementById('cc-f-openat').value = '';
+      document.getElementById('cc-f-level-min').value = '';
+      document.getElementById('cc-f-level-max').value = '';
+      document.getElementById('cc-f-sessions-min').value = '';
+      document.getElementById('cc-f-sessions-max').value = '';
+      document.getElementById('cc-f-session-length').value = '';
+      document.getElementById('cc-f-content-warning').value = '';
       paintSeg('cc-open-seg', 'now');
       document.getElementById('cc-open-date-wrap').hidden = true;
       setTag('Adventure');
@@ -4235,6 +4342,12 @@ window.AshSlots = (function () {
       document.getElementById('cc-f-price').value = d.price || '';
       document.getElementById('cc-f-minplayers').value = d.minPlayers || '';
       document.getElementById('cc-f-openat').value = d.openAt || '';
+      document.getElementById('cc-f-level-min').value = d.levelMin || '';
+      document.getElementById('cc-f-level-max').value = d.levelMax || '';
+      document.getElementById('cc-f-sessions-min').value = d.sessionCountMin || '';
+      document.getElementById('cc-f-sessions-max').value = d.sessionCountMax || '';
+      document.getElementById('cc-f-session-length').value = d.sessionLength || '';
+      document.getElementById('cc-f-content-warning').value = d.contentWarning || '';
       paintSeg('cc-open-seg', d.openMode === 'date' ? 'date' : 'now');
       applyTypeUi(currentType);
       document.getElementById('cc-open-date-wrap').hidden = d.openMode !== 'date';
@@ -4320,7 +4433,13 @@ window.AshSlots = (function () {
       price: priceRaw ? Number(priceRaw) : null,
       minPlayers: minRaw ? Number(minRaw) : null,
       openMode: openMode,
-      openAt: openMode === 'date' ? openAt : null
+      openAt: openMode === 'date' ? openAt : null,
+      levelMin: document.getElementById('cc-f-level-min').value.trim() ? Number(document.getElementById('cc-f-level-min').value.trim()) : null,
+      levelMax: document.getElementById('cc-f-level-max').value.trim() ? Number(document.getElementById('cc-f-level-max').value.trim()) : null,
+      sessionCountMin: document.getElementById('cc-f-sessions-min').value.trim() ? Number(document.getElementById('cc-f-sessions-min').value.trim()) : null,
+      sessionCountMax: document.getElementById('cc-f-sessions-max').value.trim() ? Number(document.getElementById('cc-f-sessions-max').value.trim()) : null,
+      sessionLength: document.getElementById('cc-f-session-length').value,
+      contentWarning: document.getElementById('cc-f-content-warning').value
     };
     if (current) body.slug = current;
     if (pendingBanner) body.banner = pendingBanner;
@@ -4536,13 +4655,13 @@ window.AshSlots = (function () {
 </script>
 <script src="campaign-colors.js?v=20261004a"></script>
 <script src="gm-theme.js?v=20261008a"></script>
-<script src="gm-catalog.js?v=20261017a"></script>
+<script src="gm-catalog.js?v=20261211a"></script>
 <script src="gm-render.js?v=20261008a"></script>
-<script src="gm-profile.js?v=20261008a"></script>
+<script src="gm-profile.js?v=20261211a"></script>
 <script>
 (function () {
   var WORKER = 'https://ash-tabletop-announcements.ash-tabletop.workers.dev';
-  var GM_HIDE = ['announce', 'agreements'];
+  var GM_HIDE = ['announce', 'agreements', 'applications'];
 
   function tabFromHash() { var m = window.location.hash.match(/^#tab=(.+)$/); return m ? decodeURIComponent(m[1]) : ''; }
 
@@ -4550,7 +4669,7 @@ window.AshSlots = (function () {
     document.querySelectorAll('#dashboard .me-rail, #dashboard .me-panel').forEach(function (n) { n.hidden = true; n.style.display = 'none'; });
     var box = document.createElement('div');
     box.className = 'pay-box';
-    box.innerHTML = '<h2>This area is for Game Masters</h2><p class="note">Your account is not a Game Master account yet. If you would like to host games on Ash Tabletop, message Ash.</p>';
+    box.innerHTML = '<h2>This area is for Game Masters</h2><p class="note">Your account is not a Game Master account yet. If you would like to host games on Ash Tabletop, <a href="apply.html">apply to be a Game Master</a>.</p>';
     var shell = document.querySelector('#dashboard .me-panels') || document.getElementById('dashboard');
     shell.parentNode.insertBefore(box, shell);
   }
@@ -4561,7 +4680,7 @@ window.AshSlots = (function () {
     document.querySelectorAll('.me-rail-btn').forEach(function (b) {
       if (GM_HIDE.indexOf(b.dataset.tab) !== -1) { b.hidden = true; b.style.display = 'none'; }
     });
-    document.querySelectorAll('.me-panel[data-panel="announce"], .me-panel[data-panel="agreements"]').forEach(function (p) { p.remove(); });
+    document.querySelectorAll('.me-panel[data-panel="announce"], .me-panel[data-panel="agreements"], .me-panel[data-panel="applications"]').forEach(function (p) { p.remove(); });
     // The two-part menu is only for Ash: other Game Masters get one plain list with no owner section.
     var ownerGroup = document.getElementById('rail-owner-group'); if (ownerGroup) ownerGroup.remove();
     var gmLabel = document.getElementById('rail-gm-label'); if (gmLabel) gmLabel.remove();
@@ -4909,6 +5028,183 @@ window.AshSlots = (function () {
   });
   new MutationObserver(function () { if (!panel.hidden) load(); }).observe(panel, { attributes: true, attributeFilter: ['hidden'] });
   firebase.auth().onAuthStateChanged(function (user) { if (user && !panel.hidden) load(); });
+})();
+</script>
+<script>
+// GM applications (owner only): what people sent from apply.html. The Worker refuses anyone but Ash.
+(function () {
+  var panel = document.querySelector('.me-panel[data-panel="applications"]');
+  if (!panel) return;
+  var URL_BASE = 'https://ash-tabletop-announcements.ash-tabletop.workers.dev/apply/';
+  var listEl = document.getElementById('apl-list');
+  var statusEl = document.getElementById('apl-status');
+  var badge = document.getElementById('admin-apl-badge');
+  var apps = [], view = 'inbox', loading = false;
+
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function longDate(iso) { return new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); }
+  function setBadge(n) { badge.hidden = !n; badge.textContent = n > 9 ? '9+' : String(n || ''); }
+
+  function call(action, extra) {
+    var user = firebase.auth().currentUser;
+    if (!user) return Promise.reject(new Error('Please sign in again.'));
+    return user.getIdToken().then(function (idToken) {
+      return fetch(URL_BASE + action, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ idToken: idToken }, extra || {})) });
+    }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { if (!r.ok) throw new Error(d.error || 'Could not load applications.'); return d; }); });
+  }
+
+  function chipGroup(label, items) {
+    if (!items || !items.length) return null;
+    var g = el('div', 'apl-group');
+    g.appendChild(el('span', null, label));
+    var c = el('div', 'apl-chips');
+    items.forEach(function (t) { c.appendChild(el('i', null, t)); });
+    g.appendChild(c);
+    return g;
+  }
+  function fact(label, value) {
+    var d = el('div');
+    d.appendChild(el('span', null, label));
+    d.appendChild(el('b', null, value || 'Not said'));
+    return d;
+  }
+  function safeLink(href) {
+    try { var u = new URL(href); return (u.protocol === 'https:' || u.protocol === 'http:') ? u : null; } catch (e) { return null; }
+  }
+
+  function card(a) {
+    var c = el('article', 'apl-card' + (a.wasNew ? ' is-new' : ''));
+    var top = el('div', 'apl-top');
+    var who = el('div', 'apl-who');
+    who.appendChild(el('b', null, a.name));
+    who.appendChild(el('span', null, a.email));
+    var tags = el('div', 'apl-tags');
+    if (a.wasNew) tags.appendChild(el('span', 'ag-pill new', 'New'));
+    if (a.status === 'archived') tags.appendChild(el('span', 'ag-pill archived', 'Archived'));
+    if (a.hasAccount) tags.appendChild(el('span', 'ag-pill acct', 'Has an account'));
+    tags.appendChild(el('span', 'apl-date', longDate(a.createdAt)));
+    top.append(who, tags);
+    c.appendChild(top);
+
+    var facts = el('div', 'apl-facts');
+    facts.append(fact('Game Master for', a.experience), fact('Paid games before', a.paid), fact('Time zone', a.timezone ? a.timezone.replace(/_/g, ' ') : ''));
+    c.appendChild(facts);
+
+    [chipGroup('Loves to run', a.systems), chipGroup('Runs games on', a.platforms), chipGroup('Languages', a.languages)].forEach(function (g) { if (g) c.appendChild(g); });
+
+    var ab = el('div', 'apl-group');
+    ab.appendChild(el('span', null, 'About their table'));
+    ab.appendChild(el('p', 'apl-about', a.about));
+    c.appendChild(ab);
+
+    var u = a.link && safeLink(a.link);
+    if (u) {
+      var lg = el('div', 'apl-group');
+      lg.appendChild(el('span', null, 'Their work'));
+      var link = el('a', 'apl-link', (u.host + u.pathname + u.search).replace(/\/$/, ''));
+      link.href = u.href; link.target = '_blank'; link.rel = 'noopener noreferrer nofollow';
+      lg.appendChild(link);
+      c.appendChild(lg);
+    }
+
+    var act = el('div', 'apl-actions');
+    if (a.hasAccount && a.uid) {
+      var msg = el('button', 'pay-mini', 'Message on the site');
+      msg.type = 'button';
+      msg.addEventListener('click', function () { if (window.AshAdminOpenMessages) window.AshAdminOpenMessages(a.uid); });
+      act.appendChild(msg);
+    }
+    var mail = el('a', 'pay-mini', 'Email');
+    mail.href = 'mailto:' + encodeURIComponent(a.email) + '?subject=' + encodeURIComponent('Your Game Master application on Ash Tabletop');
+    act.appendChild(mail);
+    var copy = el('button', 'pay-mini', 'Copy email');
+    copy.type = 'button';
+    copy.addEventListener('click', function () {
+      try { navigator.clipboard.writeText(a.email); } catch (e) { /* older browser */ }
+      copy.textContent = 'Copied!';
+      setTimeout(function () { copy.textContent = 'Copy email'; }, 1600);
+    });
+    act.appendChild(copy);
+    var arch = el('button', 'pay-mini', a.status === 'archived' ? 'Move back to inbox' : 'Archive');
+    arch.type = 'button';
+    arch.addEventListener('click', function () {
+      var to = a.status === 'archived' ? 'read' : 'archived';
+      arch.disabled = true;
+      call('admin/status', { id: a.id, status: to }).then(function () {
+        a.status = to; a.wasNew = false; render();
+      }).catch(function (err) { arch.disabled = false; statusEl.textContent = err.message; statusEl.className = 'slot-status error'; });
+    });
+    act.appendChild(arch);
+    c.appendChild(act);
+    return c;
+  }
+
+  function render() {
+    listEl.innerHTML = '';
+    var shown = apps.filter(function (a) { return view === 'archived' ? a.status === 'archived' : a.status !== 'archived'; });
+    var inboxN = apps.filter(function (a) { return a.status !== 'archived'; }).length;
+    var archN = apps.length - inboxN;
+    panel.querySelector('[data-view="inbox"]').textContent = 'Inbox' + (inboxN ? ' (' + inboxN + ')' : '');
+    panel.querySelector('[data-view="archived"]').textContent = 'Archived' + (archN ? ' (' + archN + ')' : '');
+    if (!shown.length) {
+      listEl.appendChild(el('p', 'apl-empty', view === 'archived'
+        ? 'Nothing archived.'
+        : 'No applications yet. Share the link above, or point people to "Run games with us" at the bottom of every page.'));
+      return;
+    }
+    shown.forEach(function (a) { listEl.appendChild(card(a)); });
+  }
+
+  function load() {
+    if (loading) return;
+    loading = true;
+    statusEl.textContent = 'Loading...'; statusEl.className = 'slot-status';
+    call('admin/list').then(function (d) {
+      statusEl.textContent = '';
+      apps = (d.applications || []).map(function (a) { a.wasNew = a.status === 'new'; return a; });
+      render();
+      // Seen now: the "New" marks stay on screen for this visit, and the counter clears.
+      if (apps.some(function (a) { return a.wasNew; })) {
+        call('admin/status', { allNew: true, status: 'read' }).then(function () {
+          apps.forEach(function (a) { if (a.status === 'new') a.status = 'read'; });
+          setBadge(0);
+        }).catch(function () { /* stays new until next time */ });
+      } else setBadge(0);
+    }).catch(function (err) { statusEl.textContent = err.message; statusEl.className = 'slot-status error'; })
+      .then(function () { loading = false; });
+  }
+
+  // The number of unseen applications on the side-menu button, checked once when Ash opens the dashboard.
+  function countNew() {
+    call('admin/list').then(function (d) {
+      setBadge((d.applications || []).filter(function (a) { return a.status === 'new'; }).length);
+    }).catch(function () { /* not deployed yet, or a hiccup: no counter */ });
+  }
+
+  document.getElementById('apl-filter').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-view]');
+    if (!b) return;
+    view = b.dataset.view;
+    this.querySelectorAll('button').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+    render();
+  });
+  document.getElementById('apl-copy').addEventListener('click', function () {
+    var input = document.getElementById('apl-link');
+    input.select();
+    try { navigator.clipboard.writeText(input.value); } catch (e) { document.execCommand('copy'); }
+    var btn = this; btn.textContent = 'Copied!';
+    setTimeout(function () { btn.textContent = 'Copy link'; }, 1800);
+  });
+
+  new MutationObserver(function () { if (!panel.hidden) load(); }).observe(panel, { attributes: true, attributeFilter: ['hidden'] });
+  if (window.AshRoleReady) {
+    window.AshRoleReady.then(function (role) {
+      if (!role || !role.isAdmin) return;
+      countNew();
+      if (!panel.hidden) load();
+    });
+  }
+
 })();
 </script>
 <script>

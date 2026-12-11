@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Apply to be a Game Master | Ash Tabletop</title>
+<meta name="description" content="Run your D&amp;D and tabletop games on Ash Tabletop. Set your own price and schedule, get paid for every session, and let us handle sign-ups and payments. Apply in about three minutes.">
+<link rel="canonical" href="https://ashtabletop.com/apply.html">
+<link rel="icon" href="medie/ash-token.png">
+
+<meta property="og:type" content="website">
+<meta property="og:title" content="Apply to be a Game Master | Ash Tabletop">
+<meta property="og:description" content="Run your games on Ash Tabletop. Set your own price and schedule and get paid for every session.">
+<meta property="og:url" content="https://ashtabletop.com/apply.html">
+<meta property="og:image" content="https://ashtabletop.com/medie/ash-token.png">
+<meta name="twitter:card" content="summary">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Nunito:wght@400;600;700;800&family=Poppins:wght@700;800;900&display=swap" rel="stylesheet">
+
+<link rel="stylesheet" href="style.css?v=20261024a">
+<link rel="stylesheet" href="apply.css?v=20261211c">
+<link rel="stylesheet" href="site-footer.css?v=20261211a">
+</head>
+<body>
+
+<svg style="display:none">
+  <symbol id="icon-close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5L5 19"/></symbol>
+</svg>
+
+<div class="ap-orbs" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<header class="site-header">
+  <nav class="nav">
+    <a class="brand" href="index.html">
+      <img class="brand-avatar" src="medie/ash-token.png" alt="" width="44" height="44" loading="eager">
+      <span class="brand-name">Ash Tabletop</span>
+    </a>
+    <button class="nav-toggle" aria-expanded="false" aria-controls="nav-links" aria-label="Toggle navigation menu">
+      <span></span><span></span><span></span>
+    </button>
+    <div class="nav-links" id="nav-links">
+      <a href="index.html#tables">Browse games</a>
+      <a href="gms.html">Game masters</a>
+      <a href="index.html#how">How it works</a>
+      <a href="apply.html" aria-current="page">For DMs</a>
+      <div class="nav-auth">
+        <button type="button" class="nav-login js-signup-trigger" data-mode="login">Log In</button>
+        <button type="button" class="nav-cta js-signup-trigger" data-mode="signup">Sign Up</button>
+        <div class="nu-mount" id="nav-user" hidden></div>
+      </div>
+    </div>
+  </nav>
+</header>
+
+<main class="ap">
+
+  <div id="ap-start">
+    <header class="ap-hero">
+      <h1>Bring your table to <em>Ash Tabletop</em></h1>
+      <p class="ap-lead">Tell us about the games you love to run. We read every application ourselves and get back to you personally.</p>
+    </header>
+
+    <div class="ap-perks">
+      <div class="ap-perk">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.5 5.2 5.7.8-4.1 4 1 5.7L12 16.6 6.9 19.3l1-5.7-4.1-4 5.7-.8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        <b>Your table, your price</b>
+        <span>Set your own price per session, your own schedule and the story you want to tell.</span>
+      </div>
+      <div class="ap-perk">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5v9M9.5 9.3c0-1.3 1.2-2.1 2.5-2.1s2.5.8 2.5 2c0 2.5-5 1.7-5 4.2 0 1.2 1.2 2.1 2.5 2.1s2.5-.8 2.5-2.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        <b>Paid for every session</b>
+        <span>Players save a card once and are charged for each session they play. No chasing payments.</span>
+      </div>
+      <div class="ap-perk">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 9.5h16M8 3.5v3M16 3.5v3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M9 14.5l2 2 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <b>Less busywork</b>
+        <span>Your own campaign page, sign-ups, seat counts, reminders and reviews, all handled for you.</span>
+      </div>
+    </div>
+
+    <ol class="ap-steps" aria-label="How joining works">
+      <li>Apply (about 3 minutes)</li>
+      <li>We read it and reply</li>
+      <li>Sign the GM Agreement</li>
+      <li>Open your first table</li>
+    </ol>
+
+    <form class="ap-card" id="ap-form" novalidate>
+      <p class="ap-preview-note" id="ap-preview-note" hidden>PREVIEW: nothing is sent or saved. This is how the page looks and works.</p>
+
+      <div class="ap-who" id="ap-who-out" hidden>
+        <p>Have an Ash Tabletop account? Log in first and we can answer you right here in your Messages. No account? No problem, just fill this in.</p>
+        <button type="button" class="btn btn-ghost js-signup-trigger" data-mode="login">Log In</button>
+      </div>
+      <div class="ap-who is-in" id="ap-who-in" hidden>
+        <p>Signed in as <b id="ap-who-email"></b>. We will answer you in your Messages on this site.</p>
+      </div>
+
+      <fieldset class="ap-sec">
+        <legend><i>1</i> About you</legend>
+        <div class="ap-row">
+          <label class="ap-field"><span class="ap-q">Your name</span><input id="ap-name" type="text" maxlength="80" autocomplete="name" placeholder="What should we call you?"></label>
+          <label class="ap-field"><span class="ap-q">Your email</span><input id="ap-email" type="email" maxlength="120" autocomplete="email" placeholder="you@example.com"></label>
+        </div>
+        <p class="ap-hint" id="ap-email-hint">We reply here. It is never shown on the site.</p>
+      </fieldset>
+
+      <fieldset class="ap-sec">
+        <legend><i>2</i> Your experience</legend>
+        <div class="ap-field">
+          <span class="ap-q" id="ap-exp-q">How long have you been a Game Master?</span>
+          <div class="ap-pills" id="ap-exp" role="radiogroup" aria-labelledby="ap-exp-q"></div>
+        </div>
+        <div class="ap-field">
+          <span class="ap-q" id="ap-paid-q">Have you run paid games before? <em>(optional)</em></span>
+          <p class="ap-hint">Totally fine if not. Plenty of great Game Masters start here.</p>
+          <div class="ap-pills" id="ap-paid" role="radiogroup" aria-labelledby="ap-paid-q"></div>
+        </div>
+      </fieldset>
+
+      <fieldset class="ap-sec">
+        <legend><i>3</i> What you run</legend>
+        <div class="ap-field">
+          <span class="ap-q" id="ap-sys-q">Which systems do you love to run?</span>
+          <p class="ap-hint">Pick as many as you like, or add your own.</p>
+          <div class="ap-chips" id="ap-sys" role="group" aria-labelledby="ap-sys-q"></div>
+          <div class="ap-add"><input type="text" id="ap-sys-add" maxlength="40" placeholder="Another system" aria-label="Add another system"><button type="button" id="ap-sys-add-btn">Add</button></div>
+        </div>
+        <div class="ap-field">
+          <span class="ap-q" id="ap-plat-q">Where do you run your games? <em>(optional)</em></span>
+          <div class="ap-chips" id="ap-plat" role="group" aria-labelledby="ap-plat-q"></div>
+        </div>
+        <div class="ap-field">
+          <span class="ap-q" id="ap-lang-q">Which languages can you run games in? <em>(optional)</em></span>
+          <div class="ap-chips" id="ap-lang" role="group" aria-labelledby="ap-lang-q"></div>
+        </div>
+      </fieldset>
+
+      <fieldset class="ap-sec">
+        <legend><i>4</i> Your table</legend>
+        <label class="ap-field">
+          <span class="ap-q">Tell us about your table</span>
+          <span class="ap-hint">What do your games feel like? Who loves playing at your table? Anything you are proud of.</span>
+          <textarea id="ap-about" maxlength="2000" placeholder="A couple of sentences is plenty."></textarea>
+          <span class="ap-count" id="ap-about-count">0 / 2000</span>
+        </label>
+        <label class="ap-field">
+          <span class="ap-q">Somewhere to see your work <em>(optional)</em></span>
+          <span class="ap-hint">A website, Discord server, YouTube channel, actual play, or a GM profile somewhere else.</span>
+          <input id="ap-link" type="url" maxlength="300" inputmode="url" placeholder="https://">
+        </label>
+      </fieldset>
+
+      <label class="ap-trap" aria-hidden="true">Website <input id="ap-website" type="text" tabindex="-1" autocomplete="off"></label>
+      <label class="ap-check" id="ap-adult-box"><input id="ap-adult" type="checkbox"><span>I am 18 or older, and everything above is true.</span></label>
+
+      <p class="ap-status" id="ap-status" role="status" aria-live="polite"></p>
+      <button type="submit" class="btn btn-primary btn-large ap-submit" id="ap-submit">Send my application</button>
+      <p class="ap-small">Questions first? <a href="ash.html#contact">Contact us</a>. You can also read the <a href="dm-agreement.html">GM Agreement</a> before you apply.</p>
+    </form>
+  </div>
+
+  <section class="ap-card ap-done" id="ap-done" hidden tabindex="-1">
+    <div class="ap-done-check" aria-hidden="true">&#10003;</div>
+    <h2>Application sent!</h2>
+    <p id="ap-done-msg">Thank you. We read every application ourselves and will get back to you soon.</p>
+    <p>While you wait, have a look at how other Game Masters present their tables.</p>
+    <div class="ap-done-btns">
+      <a class="btn btn-primary" href="gms.html">Meet our Game Masters</a>
+      <a class="btn btn-ghost" href="index.html#tables">Browse games</a>
+    </div>
+  </section>
+
+</main>
+
+<!-- ================= SIGNUP MODAL ================= -->
+<div class="modal" id="signup-modal" hidden>
+  <div class="modal-dialog" role="dialog" aria-modal="true" aria-labelledby="signup-modal-title">
+    <button type="button" class="modal-close js-modal-close" aria-label="Close">
+      <svg class="icon"><use href="#icon-close"/></svg>
+    </button>
+    <h3 id="signup-modal-title">Get Notified About New Games</h3>
+    <p class="modal-sub" id="signup-modal-sub">Create a free account and get an email every time Ash opens a new game or session.</p>
+
+    <div id="signup-guest-view">
+      <button type="button" class="btn btn-google" id="signup-google-btn">
+        <svg class="icon" viewBox="0 0 48 48" width="18" height="18" aria-hidden="true">
+          <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3c-1.6 4.6-6 8-11.3 8-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.6 6.1 29.6 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.7-.4-3.5z"/>
+          <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.6 15.9 18.9 13 24 13c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.6 6.1 29.6 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/>
+          <path fill="#4CAF50" d="M24 44c5.5 0 10.4-1.9 14.3-5.1l-6.6-5.6c-2 1.5-4.6 2.5-7.7 2.5-5.3 0-9.7-3.4-11.3-8.1l-6.6 5.1C9.6 39.6 16.2 44 24 44z"/>
+          <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.1-4.1 5.4l6.6 5.6C41.4 35.8 44 30.4 44 24c0-1.3-.1-2.7-.4-3.5z"/>
+        </svg>
+        Continue with Google
+      </button>
+
+      <div class="modal-divider"><span>or</span></div>
+
+      <form id="signup-form">
+        <label for="signup-email">Email</label>
+        <input id="signup-email" type="email" name="email" required placeholder="you@example.com" autocomplete="email">
+        <label for="signup-password">Password</label>
+        <input id="signup-password" type="password" name="password" required placeholder="At least 6 characters" autocomplete="new-password" minlength="6">
+        <label for="signup-password-confirm" id="signup-confirm-label">Confirm Password</label>
+        <input id="signup-password-confirm" type="password" name="passwordConfirm" required placeholder="Re-enter your password" autocomplete="new-password" minlength="6">
+        <div class="g-recaptcha" id="signup-recaptcha" data-sitekey="6Ld-u8otAAAAAIms3pTww1E8rfstWjgqgOTU72xK"></div>
+        <button type="submit" class="btn btn-primary">Sign Up</button>
+        <button type="button" class="link-button modal-switch" id="signup-forgot" hidden>Forgot your password?</button>
+        <p class="modal-status" role="status" aria-live="polite"></p>
+      </form>
+      <button type="button" class="link-button modal-switch" id="signup-mode-toggle">Already have an account? Log in</button>
+    </div>
+
+    <div id="signup-member-view" hidden>
+      <div class="member-badge">✓ You're on the list</div>
+      <p class="modal-sub">Signed in as <strong id="signup-member-email"></strong>. You'll get an email whenever Ash opens a new game or session.</p>
+      <a class="btn btn-primary" href="profile.html" style="width:100%; justify-content:center; margin-bottom:0.7em;">My profile</a>
+      <button type="button" class="btn btn-ghost" id="signup-logout-btn" style="width:100%; justify-content:center;">Log Out</button>
+    </div>
+  </div>
+</div>
+
+<footer class="site-footer">
+  <img class="footer-avatar" src="medie/ash-token.png" alt="" width="32" height="32" loading="lazy">
+  <p>&copy; 2026 Ash Tabletop. Roll for initiative.</p>
+</footer>
+
+<script src="tz.js?v=20260927a"></script>
+<script src="nav-user.js?v=20261211a"></script>
+<script src="script.js?v=20261024a"></script>
+<script src="https://www.google.com/recaptcha/api.js" async defer></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script src="firebase-init.js"></script>
+<script src="gm-catalog.js?v=20261211a"></script>
+<script src="apply-form.js?v=20261211c"></script>
+<script src="site-footer.js?v=20261211b" defer></script>
+</body>
+</html>

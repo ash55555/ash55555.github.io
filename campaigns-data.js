@@ -93,6 +93,11 @@ document.addEventListener('DOMContentLoaded', function () {
     chip.dataset.hour = slot.hour;
     chip.dataset.minute = slot.minute || 0;
     chip.dataset.offset = offset;
+    // Read by the booking card in the side column (campaign-content.js) for its seat and schedule summary.
+    chip.dataset.freq = slot.freq || 'weekly';
+    chip.dataset.state = 'open';
+    delete chip.dataset.filled;
+    delete chip.dataset.max;
     if (groupEl && slot.group) groupEl.textContent = slot.group;
 
     var next = typeof nextOccurrenceUTC === 'function' ? nextOccurrenceUTC(slot.day, slot.hour, slot.minute || 0, offset, slot.freq, slot.anchor) : null;
@@ -106,6 +111,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (slot.freq === 'once' && !next) {
       chip.disabled = true;
       chip.classList.add('is-full', 'is-full-hidden');
+      chip.dataset.state = 'ended';
       if (subEl) subEl.textContent = 'This one-shot has already run';
       if (ctaEl) ctaEl.textContent = 'Ended';
       if (seatsEl) seatsEl.textContent = '';
@@ -114,6 +120,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (slot.enabled === false) {
       chip.disabled = true;
+      chip.dataset.state = 'paused';
       chip.classList.add('is-full');
       if (subEl) subEl.textContent = 'Not currently running';
       if (ctaEl) ctaEl.textContent = 'Paused';
@@ -129,6 +136,9 @@ document.addEventListener('DOMContentLoaded', function () {
       var seatKey = chip.dataset.campaign + (chip.dataset.slot ? '::' + chip.dataset.slot : '');
       var filled = (slot.filled || 0) + (onlineSeats[seatKey] || 0);
       var remaining = slot.max - filled;
+      chip.dataset.filled = filled;
+      chip.dataset.max = slot.max;
+      if (remaining <= 0) chip.dataset.state = 'full';
       if (seatsEl) {
         seatsEl.textContent = remaining > 0
           ? remaining + ' seat' + (remaining === 1 ? '' : 's') + ' left (' + filled + '/' + slot.max + ')'
@@ -147,6 +157,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
   function hideChip(chip) {
     chip.disabled = true;
+    chip.dataset.state = 'paused';
     chip.classList.add('is-full');
     var seatsEl = chip.querySelector('.session-seats');
     var subEl = chip.querySelector('.session-sub');

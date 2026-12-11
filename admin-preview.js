@@ -118,10 +118,30 @@
     { id: 2, kind: 'reminder', game: null, title: 'Reminders sent', body: '9 players were reminded about tomorrow.', mins: 2800, read: 1 }
   ].map(function (n) { n.created_at = new Date(Date.now() - n.mins * 60000).toISOString(); return n; });
 
+  NOTES.unshift({ id: 7, kind: 'gm_application', game: null, title: 'New GM application: Sample Applicant', body: 'Sample Applicant wants to run games on Ash Tabletop. 6 to 10 years as a Game Master, loves running D&D 5e, Call of Cthulhu, Mothership.', created_at: new Date(Date.now() - 2 * 3600000).toISOString(), read: 0 });
+
+  // Made-up GM applications (never real people) for the GM Applications tab.
+  var APPS = [
+    { id: 'p1', createdAt: new Date(Date.now() - 2 * 3600000).toISOString(), name: 'Sample Applicant', email: 'sample.applicant@example.test', status: 'new', hasAccount: true, uid: 'u2',
+      experience: '6 to 10 years', paid: 'A few times', timezone: 'America/New_York', systems: ['D&D 5e', 'Call of Cthulhu', 'Mothership'], platforms: ['Foundry VTT', 'Discord'], languages: ['English', 'Spanish'],
+      about: 'I run slow-burn horror campaigns with lots of roleplay and player-driven mysteries.\nMy players stay for years, and I love a good villain monologue.', link: 'https://example.test/my-games' },
+    { id: 'p2', createdAt: new Date(Date.now() - 3 * DAY).toISOString(), name: 'Another Sample', email: 'another.sample@example.test', status: 'read', hasAccount: false, uid: null,
+      experience: '1 to 2 years', paid: 'Not yet', timezone: 'Europe/London', systems: ['D&D 5.5 (2024)'], platforms: ['Roll20'], languages: ['English'],
+      about: 'Newer GM, very prepared, big on combat maps and beginner-friendly tables.', link: '' },
+    { id: 'p3', createdAt: new Date(Date.now() - 20 * DAY).toISOString(), name: 'Archived Sample', email: 'archived.sample@example.test', status: 'archived', hasAccount: false, uid: null,
+      experience: 'Less than a year', paid: '', timezone: '', systems: ['Pathfinder 2e'], platforms: [], languages: [],
+      about: 'Just starting out and looking to learn.', link: '' }
+  ];
+
   function answer(url, body) {
     var path = url.replace(/^https?:\/\/[^/]+/, '');
     var data = {};
     if (/\/gm\/get$/.test(path)) data = { isGm: true, isAdmin: true, slug: 'ash', name: 'Ash' };
+    else if (/\/apply\/admin\/list$/.test(path)) data = { applications: APPS.map(function (a) { return Object.assign({}, a); }) };
+    else if (/\/apply\/admin\/status$/.test(path)) {
+      APPS.forEach(function (a) { if (body.allNew ? a.status === 'new' : a.id === body.id) a.status = body.status; });
+      data = { ok: true };
+    }
     else if (/\/pay\/admin\/games$/.test(path)) data = { games: GAMES };
     else if (/\/pay\/admin\/roster$/.test(path)) data = roster(body.game);
     else if (/\/pay\/admin\/balance$/.test(path)) data = { mode: 'live', total: 42.5, withdrawable: 31.2, pending: 8.3, reserve: 3, withdrawReady: true, fee: 2.5, eta: 'usually 1 to 5 business days, sometimes up to 10' };

@@ -82,9 +82,6 @@ body.theme-flying-city {
 /* ============ Article hero ============ */
 .article-hero {
   position: relative;
-  max-width: 1200px;
-  margin: 1.2em auto 0;
-  padding: 0 1.5em;
 }
 
 .article-hero-frame {
@@ -118,11 +115,10 @@ body.theme-flying-city {
 
 /* Title sits below the artwork now — the banner art already carries its own
    logo/title treatment, and overlaying text on top of it duplicated and
-   obscured that art. */
+   obscured that art. Flush against the image's own left edge (not centered
+   as its own narrower block) so it reads as a page title, not a caption. */
 .article-hero-text {
-  max-width: 760px;
-  margin: 1.6em auto 0;
-  padding: 0 1.5em;
+  margin: 1.6em 0 0;
 }
 
 .article-hero-text .eyebrow { margin-bottom: 0.3em; }
@@ -140,11 +136,88 @@ body.theme-flying-city {
   margin: 0;
 }
 
-/* ============ Article body ============ */
+/* Quick facts under the hook -- the same real numbers shown further down
+   (type, price, session zero), just surfaced immediately next to the title
+   too instead of making a visitor scroll to find them. */
+.article-hero-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6em;
+  margin-top: 1.1em;
+}
+
+.hero-fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  padding: 0.45em 0.95em;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+}
+.hero-fact .icon { width: 1em; height: 1em; color: var(--gold); }
+
+/* ============ Article layout (image + story on the left, schedule and
+   booking on the right) ============ */
+/* The lore is long, but the thing a player actually came to do -- see the
+   session time and join -- shouldn't need scrolling past all of it. On a
+   wide screen the schedule and booking box sit in a sticky side column,
+   starting right alongside the banner so it's visible the moment the page
+   opens, not just once you scroll past the story. Below the breakpoint
+   there's no room for two columns, so it stacks in reading order instead. */
+.article-layout {
+  max-width: 1400px;
+  margin: 1.2em auto 0;
+  padding: 0 1.5em;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 350px;
+  gap: 2.5em;
+  align-items: start;
+}
+
+.article-main { min-width: 0; }
+
+/* Stays in view while the story scrolls. On a short screen, or a table with many session groups,
+   the card can be taller than the window: then the column scrolls on its own, so the Join button
+   is always reachable instead of stuck below the bottom edge. */
+.article-sidebar {
+  position: sticky;
+  top: 90px;
+  display: flex;
+  flex-direction: column;
+  gap: 1.5em;
+  padding: 3em 0.6em 1em;
+  margin: 0 -0.6em;
+  max-height: calc(100vh - 90px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(155, 109, 255, 0.4) transparent;
+}
+
+.article-sidebar > * {
+  flex-shrink: 0;
+}
+
 .article-body {
   max-width: 760px;
   margin: 0 auto;
   padding: 3em 1.5em 1em;
+}
+
+.article-main .article-body {
+  max-width: none;
+  margin: 0;
+  padding: 3em 0 1em;
+}
+
+@media (max-width: 900px) {
+  .article-layout { grid-template-columns: 1fr; gap: 0; margin-top: 0; }
+  .article-sidebar { position: static; padding: 2em 0 1em; margin: 0; max-height: none; overflow: visible; }
 }
 
 .article-body h2 {
@@ -171,6 +244,191 @@ body.theme-flying-city {
 }
 .article-section-icon .icon { color: var(--purple); }
 
+/* ============ Booking card (the side column) ============ */
+/* Everything a player weighs before joining, in one card: price and status up top, the
+   details, who runs it, the session times, then the button. */
+.book-card {
+  background:
+    radial-gradient(130% 55% at 0% 0%, rgba(242, 184, 79, 0.1), transparent 60%),
+    var(--bg-panel);
+  border: 1px solid rgba(155, 109, 255, 0.3);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  padding-bottom: 1.3em;
+}
+
+.book-top {
+  padding: 1.35em 1.4em 1.15em;
+}
+
+.book-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  margin-bottom: 0.75em;
+  padding: 0.3em 0.8em;
+  border-radius: 999px;
+  border: 1px solid;
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.book-status::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.book-status.is-open { color: #7ee2a8; border-color: rgba(126, 226, 168, 0.4); background: rgba(126, 226, 168, 0.1); }
+.book-status.is-need { color: var(--gold); border-color: rgba(242, 184, 79, 0.45); background: rgba(242, 184, 79, 0.1); }
+.book-status.is-soon { color: var(--blue-accent); border-color: rgba(126, 203, 255, 0.45); background: rgba(126, 203, 255, 0.1); }
+.book-status.is-full { color: #ff9a9a; border-color: rgba(255, 154, 154, 0.4); background: rgba(255, 154, 154, 0.08); }
+
+.book-price {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35em;
+  margin: 0;
+}
+
+.book-price strong {
+  font-family: var(--font-display);
+  font-size: 2.5rem;
+  line-height: 1;
+  color: var(--text);
+}
+
+.book-price span {
+  color: var(--text-muted);
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.book-fee {
+  margin: 0.4em 0 0;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.book-block {
+  padding: 1.05em 1.4em 1.15em;
+  border-top: 1px solid var(--border);
+}
+
+.book-label,
+.book-card h2.book-label {
+  margin: 0 0 0.75em;
+  font-family: var(--font-body);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.book-details {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.62em;
+}
+
+.book-details li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65em;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.book-details li strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.book-details .gmc-ico {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  margin-top: 0.05em;
+  color: var(--gold);
+}
+
+/* The Game Master row: picture, name and pronouns, rating on the right; clicking it
+   jumps down to the full "Meet Your Game Master" card. */
+.gm-card {
+  display: flex;
+  align-items: center;
+  gap: 0.75em;
+  margin: -0.4em -0.5em;
+  padding: 0.4em 0.5em;
+  border-radius: 10px;
+  color: inherit;
+  text-decoration: none;
+  transition: background 0.2s var(--ease-out);
+}
+
+.gm-card:hover { background: rgba(255, 255, 255, 0.05); }
+.gm-card:hover .gm-card-name { color: var(--gold); }
+
+.gm-card-avatar {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid var(--gold);
+  flex-shrink: 0;
+}
+
+.gm-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1em;
+  min-width: 0;
+}
+
+.gm-card-name {
+  font-family: var(--font-display);
+  font-weight: 700;
+  color: var(--text);
+  font-size: 1.05rem;
+  transition: color 0.2s var(--ease-out);
+}
+
+.gm-card-pronouns {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.gm-card-rating {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  font-size: 0.88rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.gm-card-rating strong { color: var(--text); }
+
+.gm-card-new {
+  padding: 0.25em 0.65em;
+  border-radius: 999px;
+  background: rgba(155, 109, 255, 0.15);
+  color: var(--purple);
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
 .article-schedule {
   max-width: 760px;
   margin: 1em auto 0;
@@ -179,6 +437,71 @@ body.theme-flying-city {
 
 .article-schedule .session-list {
   margin-top: 1em;
+}
+
+.article-sidebar .book-card .article-schedule {
+  padding: 1.05em 1.4em 1.15em;
+}
+
+.book-card .article-schedule .session-list {
+  margin-top: 0;
+}
+
+.book-notice {
+  margin: 0 1.4em 0;
+  padding: 0.8em 1em;
+  border-radius: 10px;
+  border: 1px dashed rgba(242, 184, 79, 0.5);
+  background: rgba(242, 184, 79, 0.08);
+  color: var(--text);
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+
+.session-join-btn {
+  width: 100%;
+  justify-content: center;
+}
+
+.book-card .session-join-btn {
+  display: flex;
+  width: calc(100% - 2.8em);
+  margin: 1em 1.4em 0;
+}
+
+.book-card .session-join-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.book-fine {
+  margin: 0.75em 1.4em 0;
+  text-align: center;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.book-ask {
+  display: block;
+  width: calc(100% - 2.8em);
+  margin: 0.9em 1.4em 0;
+  padding: 0.65em 1em;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.2s var(--ease-out), color 0.2s var(--ease-out);
+}
+
+.book-ask:hover {
+  border-color: var(--purple);
+  color: var(--purple);
 }
 
 /* ============ Payment section ============ */
@@ -217,6 +540,396 @@ body.theme-flying-city {
 .article-body + .blog-payment,
 .article-schedule + .blog-payment {
   margin-top: 3em;
+}
+
+/* ============ Meet Your Game Master (GM card + about-me, below the story) ============ */
+/* A full-width band of its own, so the page clearly turns from "the story" to "the person
+   running it": soft purple glow, a gold rule across the top, and a heading sized like a
+   chapter title rather than a sub-section. */
+.gm-about {
+  position: relative;
+  margin: 4.5em 0 0;
+  padding: 5.5em 1.5em 5em;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background:
+    radial-gradient(55% 60% at 50% 0%, rgba(155, 109, 255, 0.18), transparent 70%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.03), rgba(255, 255, 255, 0.01));
+}
+
+.gm-about::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(520px, 70%);
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--gold), transparent);
+}
+
+.gm-about .section-head {
+  max-width: 1240px;
+  margin: 0 auto 3em;
+}
+
+.gm-about .section-head .eyebrow {
+  font-size: 1.15rem;
+  letter-spacing: 0.22em;
+}
+
+.gm-about .section-head h2 {
+  font-size: clamp(2.7rem, 6.2vw, 4.4rem);
+  line-height: 1.05;
+  margin: 0.15em 0 0;
+}
+
+.gm-about-grid {
+  display: grid;
+  max-width: 1240px;
+  margin: 0 auto;
+  grid-template-columns: minmax(0, 580px) minmax(0, 1fr);
+  gap: 3.5em;
+  align-items: start;
+}
+
+@media (max-width: 640px) {
+  .gm-about { margin-top: 3em; padding: 3.5em 1.1em 3.5em; }
+}
+
+@media (max-width: 900px) {
+  .gm-about-grid { grid-template-columns: minmax(0, 1fr); gap: 2.2em; }
+}
+
+/* The card itself */
+.gm-stats-card {
+  position: relative;
+  background:
+    radial-gradient(120% 70% at 0% 0%, rgba(155, 109, 255, 0.16), transparent 60%),
+    var(--bg-panel);
+  border: 1px solid rgba(155, 109, 255, 0.28);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+
+.gmc-preview {
+  margin: 0;
+  padding: 0.55em 1.5em;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #120b1c;
+  background: var(--gold);
+}
+
+.gmc-ico {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.gmc-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 1em;
+  padding: 1.6em 1.6em 0;
+}
+
+.gmc-avatar {
+  width: 78px;
+  height: 78px;
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid var(--gold);
+  box-shadow: 0 0 0 4px rgba(242, 184, 79, 0.12);
+}
+
+.gmc-id {
+  flex: 1;
+  min-width: 0;
+}
+
+.gmc-name {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.15em 0.45em;
+}
+
+.gmc-name h3 {
+  margin: 0;
+  font-size: 1.55rem;
+}
+
+.gmc-pronouns {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.gmc-rating {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35em;
+  margin-top: 0.35em;
+  font-size: 0.92rem;
+  color: var(--text-muted);
+}
+
+.gmc-rating strong {
+  color: var(--text);
+}
+
+.gmc-star {
+  color: var(--gold);
+}
+
+.gmc-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  margin-left: 0.2em;
+  padding: 0.2em 0.65em;
+  border-radius: 999px;
+  border: 1px solid rgba(126, 203, 255, 0.45);
+  background: rgba(126, 203, 255, 0.1);
+  color: var(--blue-accent);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  cursor: help;
+}
+
+.gmc-badge svg {
+  width: 13px;
+  height: 13px;
+}
+
+.gmc-follow {
+  flex: none;
+}
+
+.gmc-follow .follow-mount {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.35em;
+}
+
+.gmc-follow .follow-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  padding: 0.55em 1.05em;
+  font-size: 0.85rem;
+}
+
+.gmc-follow .follow-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.gmc-follow .follow-count {
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.gmc-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45em;
+  padding: 1.1em 1.6em 0;
+}
+
+.gmc-tags span {
+  padding: 0.35em 0.75em;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.gmc-stats {
+  list-style: none;
+  margin: 1.3em 0 0;
+  padding: 1.2em 1.6em;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75em;
+}
+
+.gmc-stats li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75em;
+  font-size: 1rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.gmc-stats li strong {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.gmc-stats .gmc-ico {
+  width: 19px;
+  height: 19px;
+  flex: none;
+  margin-top: 0.05em;
+  color: var(--gold);
+}
+
+.gmc-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1em;
+  padding: 1.1em 1.6em 1.4em;
+  border-top: 1px solid var(--border);
+}
+
+.gmc-socials {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5em;
+}
+
+.gmc-socials a {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-muted);
+  transition: color 0.2s var(--ease-out), border-color 0.2s var(--ease-out), background 0.2s var(--ease-out);
+}
+
+.gmc-socials a:hover {
+  color: var(--gold);
+  border-color: var(--gold);
+  background: rgba(242, 184, 79, 0.08);
+}
+
+.gmc-socials svg {
+  width: 18px;
+  height: 18px;
+}
+
+.gmc-message {
+  margin-left: auto;
+  padding: 0.85em 1.7em;
+  font-size: 0.98rem;
+}
+
+.gmc-message .gmc-ico {
+  width: 18px;
+  height: 18px;
+}
+
+@media (max-width: 480px) {
+  .gmc-head { flex-wrap: wrap; padding: 1.3em 1.2em 0; }
+  .gmc-follow { width: 100%; }
+  .gmc-follow .follow-mount { flex-direction: row; align-items: center; }
+  .gmc-tags, .gmc-stats { padding-left: 1.2em; padding-right: 1.2em; }
+  .gmc-foot { padding: 1em 1.2em 1.2em; }
+  .gmc-message { width: 100%; justify-content: center; margin-left: 0; }
+}
+
+/* The "About me" column next to the card */
+.gm-about-heading {
+  margin: 0 0 0.5em;
+  font-size: 1.95rem;
+}
+
+.gm-about-tagline {
+  margin: 0 0 0.8em;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.15rem;
+  color: var(--gold);
+}
+
+.gm-about-text {
+  margin: 0;
+  color: var(--text);
+  line-height: 1.75;
+  font-size: 1.08rem;
+}
+
+.gm-about-qualities {
+  margin-top: 1.6em;
+}
+
+.gm-about-sub {
+  margin: 0 0 0.6em;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.gm-about-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5em;
+}
+
+.gm-about-chips span {
+  padding: 0.45em 0.9em;
+  border-radius: 999px;
+  border: 1px solid rgba(155, 109, 255, 0.32);
+  background: rgba(155, 109, 255, 0.12);
+  color: var(--text);
+  font-size: 0.88rem;
+}
+
+.gm-about-plays {
+  margin: 1.3em 0 0;
+  color: var(--text-muted);
+  font-size: 0.93rem;
+}
+
+.gm-about-link {
+  display: inline-block;
+  margin-top: 1.4em;
+  font-weight: 700;
+  color: var(--purple);
+}
+
+.gm-about-link:hover {
+  color: var(--gold);
+}
+
+/* In the side column, .article-sidebar's own gap handles spacing between
+   the schedule and the payment box, and there's no centered column to
+   align these within anymore -- only the payment box's own card padding
+   should remain. */
+.article-sidebar .article-schedule {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+.article-sidebar .blog-payment {
+  max-width: none;
+  margin: 0;
+}
+
+.article-sidebar .article-schedule + .blog-payment {
+  margin-top: 0;
 }
 
 .blog-footer-space {
