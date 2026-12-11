@@ -3062,11 +3062,14 @@ window.AshSlots = (function () {
           gsum.className = 'slot-sum' + (g.running ? ' on' : '') + (g.enabled ? '' : ' paused');
           gsum.addEventListener('click', function (e) { e.preventDefault(); goToGame(g.key); });
           gsum.appendChild(el('span', 'slot-badge', groups.length > 1 ? (label || g.title) : 'Time slot'));
-          var when = slotWhen(g);
+          var when = g.orphaned ? '' : slotWhen(g);
           if (when) gsum.appendChild(el('span', 'slot-when', when));
           gsum.appendChild(el('span', 'camp-pill', g.online + ' booked online'));
-          gsum.appendChild(el('span', 'camp-pill' + (g.running ? ' on' : ''), 'Billing ' + (g.running ? 'ON' : 'off')));
-          if (!g.enabled) gsum.appendChild(el('span', 'camp-pill warn', 'Paused on the site'));
+          if (g.orphaned) gsum.appendChild(el('span', 'camp-pill warn', 'Already happened — roster only'));
+          else {
+            gsum.appendChild(el('span', 'camp-pill' + (g.running ? ' on' : ''), 'Billing ' + (g.running ? 'ON' : 'off')));
+            if (!g.enabled) gsum.appendChild(el('span', 'camp-pill warn', 'Paused on the site'));
+          }
           var openLink = el('a', 'slot-open-link', 'Open page ›');
           openLink.href = viewUrl(slug);
           openLink.target = '_blank';

@@ -494,6 +494,10 @@ export async function handlePay(request, env, corsHeaders, origin, action, sendE
   const gameKey = body.game;
   let game;
   try { game = (await loadGames(env))[gameKey]; } catch (err) { return json({ error: err.message }, 502, corsHeaders); }
+  // Admin-only: a past one-shot (or any slot) someone already deleted from the live schedule still
+  // needs to be manageable (roster, refund, remove) for as long as real players sit in it. A player
+  // themselves can never reach a game this way -- only admin/* actions fall back to history.
+  if (!game && isAdminRoute) game = await orphanGame(env, gameKey);
   if (!game) return json({ error: 'Unknown game' }, 400, corsHeaders);
   // A Game Master can only manage their own games. Anyone else's looks like it does not exist.
   if (isAdminRoute && !actor.isAdmin && game.owner !== user.sub) return json({ error: 'Unknown game' }, 400, corsHeaders);
@@ -1028,6 +1032,27 @@ async function adminRetry(ctx) {
   return json({ ok: true }, 200, corsHeaders);
 }
 
+// A one-shot (or any other slot) whose own time slot has since been deleted from the campaign --
+// the normal "it already happened, clean it up" action -- but whose roster still has real rows in
+// `players`/`charges`. Treated exactly like any other one-shot whose date has already passed (freq
+// 'once', an anchor in the past), so every existing "no more sessions, but the roster still works"
+// code path (admin/roster, admin/remove, admin/refund, ...) just works on it with nothing
+// special-cased, and the background charging loop (which reads loadGames() fresh, never this) can
+// never pick it back up.
+async function orphanGame(env, gameKey) {
+  const slug = slugOfKey(gameKey);
+  const c = await env.DB.prepare('SELECT title, owner_uid, price, min_players, provider FROM campaign_content WHERE slug=?').bind(slug).first();
+  if (!c) return null;
+  const group = gameKey.length > slug.length ? gameKey.slice(slug.length + 2) : '';
+  return {
+    key: gameKey, title: c.title + (group ? `, ${group}` : ''), day: 0, hour: 0, minute: 0, offset: 1,
+    freq: 'once', anchorTs: 0, price: c.price > 0 ? c.price : SESSION_PRICE, max: 5,
+    min: c.min_players > 0 ? c.min_players : MIN_PLAYERS, openMode: 'now', openAt: null,
+    legacyFilled: 0, enabled: false, owner: c.owner_uid || undefined, provider: c.provider || 'whop',
+    orphaned: true,
+  };
+}
+
 async function adminGames(env, mode, corsHeaders, actor) {
   const games = await loadGames(env, true);
   const owners = await loadOwners(env);
@@ -1035,10 +1060,18 @@ async function adminGames(env, mode, corsHeaders, actor) {
   const online = Object.fromEntries(players.map((r) => [r.game, r.n]));
   const states = (await env.DB.prepare('SELECT game, running FROM games WHERE mode=?').bind(mode).all()).results;
   const running = Object.fromEntries(states.map((r) => [r.game, !!r.running]));
+  // Still-active players on a key with no live slot anymore -- a past one-shot someone already
+  // cleaned up the schedule for. Without adding it here too, there would be nowhere in the admin
+  // page to even open its roster, let alone remove anyone from it.
+  for (const key of Object.keys(online)) {
+    if (games[key]) continue;
+    const orphan = await orphanGame(env, key);
+    if (orphan) games[key] = orphan;
+  }
   return json({
     games: Object.values(games).filter((g) => inScope(actor, owners, g.key)).map((g) => ({
       key: g.key, title: g.title, enabled: g.enabled, online: online[g.key] || 0, running: !!running[g.key],
-      day: g.day, hour: g.hour, minute: g.minute || 0, offset: g.offset,
+      day: g.day, hour: g.hour, minute: g.minute || 0, offset: g.offset, orphaned: !!g.orphaned,
     })),
   }, 200, corsHeaders);
 }
