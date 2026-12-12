@@ -822,7 +822,10 @@ async function doStatus(ctx) {
   return json({
     ...base,
     joined: true,
-    card: { brand: me.card_brand, last4: me.card_last4 },
+    // A game that moved to Stripe after this player booked: the card they saved before cannot be charged
+    // through Stripe, so it is not shown as their card on file and their page asks them to add it again.
+    cardNeeded: game.provider === 'stripe' && me.provider !== 'stripe',
+    card: game.provider === 'stripe' && me.provider !== 'stripe' ? null : { brand: me.card_brand, last4: me.card_last4 },
     sessions: list,
     charges: recent,
   }, 200, corsHeaders);
@@ -1515,6 +1518,9 @@ export async function runCharges(env, sendEmail) {
     }
 
     for (const p of players) {
+      // Same case as cardNeeded in doStatus: no Stripe card saved yet, so there is nothing to charge and
+      // nothing is attempted (no failed-payment notice for something that is not the player's fault).
+      if (game.provider === 'stripe' && p.provider !== 'stripe') { console.log(gameKey + ': ' + p.email + ' has not added a card since this game moved to Stripe, so is not charged'); continue; }
       for (const ts of sessions) {
         // Never charge for a session that started before the player joined.
         if (ts <= p.joined_at) continue;

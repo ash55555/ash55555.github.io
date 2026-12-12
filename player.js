@@ -417,7 +417,12 @@ function renderGame() {
   const chargeDate = sessionDate ? afterHour(sessionDate) : null;
   const card = real && serverState.card && serverState.card.last4 ? ' Card on file: ' + (serverState.card.brand || 'card') + ' ending ' + serverState.card.last4 + '.' : '';
   const notStarted = real && serverState.running === false;
-  $('pp-billing-active').innerHTML = '<strong>' + (notStarted
+  // This game moved to our new payment system after the player booked, so the card they saved before
+  // cannot be used. Their seat is kept; they only need to add their card again (Update card below).
+  const cardNeeded = real && serverState.cardNeeded === true;
+  $('pp-billing-active').innerHTML = (cardNeeded
+    ? '<strong style="color:#f2b84f">Please add your card again.</strong><span>This game now takes payment through our new payment system, so the card you saved before cannot be used. Your seat is kept. Press Update card to add it before the first session.</span>'
+    : '') + '<strong>' + (notStarted
     ? "You won't be charged until " + escapeHtml(dmName) + " starts the game."
     : chargeDate
       ? 'You will be charged $' + totWithFee() + ' USD on ' + fmtDay(chargeDate) + ' at ' + fmtTime(chargeDate) + '.'
