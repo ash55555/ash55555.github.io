@@ -131,6 +131,8 @@
   }
 
   function card(c) {
+    // A game players cannot book yet (the Game Master's payment account for it is not ready) is not shown.
+    if (c.bookable === false) return null;
     var href = 'blog/campaign.html?slug=' + encodeURIComponent(c.slug);
     var art = el('article', 'campaign-card');
     art.dataset.href = href;
@@ -147,7 +149,7 @@
     if (c.type === 'pbp') {
       // No schedule at all: text-based and asynchronous. One flat payment joins, instead
       // of picking a session.
-      var joinBtn = el('button', 'btn btn-small', c.bookable ? 'Join this story' : 'Opening soon');
+      var joinBtn = el('button', 'btn btn-small', c.bookable ? 'Join Play-by-Post' : 'Opening soon');
       joinBtn.type = 'button';
       joinBtn.id = 'pbp-join-' + c.slug;
       joinBtn.disabled = !c.bookable;

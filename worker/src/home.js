@@ -4,7 +4,7 @@
 
 import { cfg, loadGames, upcoming, sessionsBetween } from './pay.js';
 import { gmStatus } from './gm.js';
-import { gmPayoutAccount } from './connect.js';
+import { gmGameBookable } from './content.js';
 
 // Names that are game systems, so a system listed under "tools" still counts when people search by system.
 const SYSTEM_NAMES = ['D&D 5e', 'D&D 5.5 (2024)', 'Pathfinder 2e', 'Call of Cthulhu', 'Vampire: The Masquerade', 'Blades in the Dark', 'Starfinder', 'Shadowrun', 'Savage Worlds', 'Dungeon Crawl Classics'];
@@ -25,7 +25,7 @@ export async function handleHome(request, env, corsHeaders) {
   const now = new Date();
   const games = await loadGames(env);
   const owners = {};
-  const rows = (await env.DB.prepare('SELECT slug, title, eyebrow, hook, tag, banner_id, owner_uid, type, price FROM campaign_content WHERE published=1 ORDER BY created_at ASC').all()).results;
+  const rows = (await env.DB.prepare('SELECT slug, title, eyebrow, hook, tag, banner_id, owner_uid, type, price, provider FROM campaign_content WHERE published=1 ORDER BY created_at ASC').all()).results;
   rows.forEach((r) => { owners[r.slug] = r.owner_uid || null; });
 
   const online = {};
@@ -36,8 +36,9 @@ export async function handleHome(request, env, corsHeaders) {
   let seatsOpen = 0;
   for (const r of rows) {
     const type = r.type === 'oneshot' || r.type === 'pbp' ? r.type : 'campaign';
-    // a Game Master's table can be booked once Whop has approved their payout account; until then it only shows as opening soon
-    const soon = !!r.owner_uid && !(await gmPayoutAccount(env, r.owner_uid));
+    // A Game Master's game that players cannot book yet (their payment account for it is not ready) is not listed at all.
+    if (!(await gmGameBookable(env, r))) continue;
+    const soon = false; // kept in the response for the pages that still read it
     if (type === 'pbp') {
       // No sessions to schedule around at all: it's simply open (once payouts are ready) or not, no seat cap.
       list.push({

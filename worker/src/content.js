@@ -15,6 +15,15 @@ async function stripeReady(env, uid) {
   return !!(await gmStripeRecipientPayoutAccount(env, uid));
 }
 
+// Whether players can book a Game Master's campaign right now (Ash's own are always bookable). The one
+// rule every public list uses, so a game is never shown as open on one page and closed on another.
+// A play-by-post game on Stripe is not bookable yet: joining one still pays through Whop (pbp.js).
+export async function gmGameBookable(env, row) {
+  if (!row.owner_uid) return true;
+  if (row.type === 'pbp' && row.provider === 'stripe') return false;
+  return !!(await (row.provider === 'stripe' ? stripeReady(env, row.owner_uid) : gmPayoutAccount(env, row.owner_uid)));
+}
+
 const MAX_BANNER_CHARS = 260000; // a landscape banner, base64 text (~190KB of image)
 const FIELDS = ['title', 'eyebrow', 'hook', 'intro', 'world', 'stakes', 'audience', 'tag'];
 const FIELD_MAX = { title: 80, eyebrow: 70, hook: 220, intro: 2500, world: 2500, stakes: 2500, audience: 2500, tag: 24 };
@@ -149,7 +158,7 @@ export async function handleContentPublic(request, env, corsHeaders) {
     out.gm = gm ? gm.slug : '';
     out.slots = publicSlots(row);
     // seats can be booked once their payout account is approved, on whichever provider this campaign actually uses
-    out.bookable = !!(await (row.provider === 'stripe' ? stripeReady(env, row.owner_uid) : gmPayoutAccount(env, row.owner_uid)));
+    out.bookable = await gmGameBookable(env, row);
   }
   return json(out, 200, { 'Cache-Control': 'public, max-age=30', ...corsHeaders });
 }
@@ -173,14 +182,11 @@ export async function handleContentPublicList(request, env, corsHeaders) {
     rows = (await env.DB.prepare(
       `SELECT slug, title, eyebrow, hook, tag, banner_id, slots_json, owner_uid, ${META_COLS} FROM campaign_content WHERE published=1 AND owner_uid IS NULL ORDER BY created_at ASC`).all()).results;
   }
-  // Keyed by owner+provider, not just owner: the same GM could have one provider ready and not
-  // the other (that's the whole point of keeping both running side by side).
+  // Per campaign: the same GM could have one provider ready and not the other (that's the whole
+  // point of keeping both running side by side), and a play-by-post game has a rule of its own.
   const ready = {};
   for (const r of rows) {
-    if (!r.owner_uid) continue;
-    const key = r.owner_uid + ':' + (r.provider || 'whop');
-    if (key in ready) continue;
-    ready[key] = !!(await (r.provider === 'stripe' ? stripeReady(env, r.owner_uid) : gmPayoutAccount(env, r.owner_uid)));
+    if (r.owner_uid) ready[r.slug] = await gmGameBookable(env, r);
   }
   const campaigns = rows.map((r) => ({
     slug: r.slug, title: r.title, eyebrow: r.eyebrow, hook: r.hook, tag: r.tag || DEFAULT_TAG, type: cleanType(r.type),
@@ -188,7 +194,7 @@ export async function handleContentPublicList(request, env, corsHeaders) {
     minPlayers: r.min_players > 0 ? r.min_players : DEFAULT_MIN_PLAYERS,
     openMode: r.open_mode === 'date' ? 'date' : 'now',
     openAt: r.open_mode === 'date' ? r.open_at : null,
-    ...(r.owner_uid ? { bookable: ready[r.owner_uid + ':' + (r.provider || 'whop')] } : {}),
+    ...(r.owner_uid ? { bookable: ready[r.slug] } : {}),
     bannerUrl: r.banner_id ? `${url.origin}/content/banner/${r.banner_id}` : null,
     ...(r.owner_uid ? { slots: publicSlots(r) } : {}),
   }));

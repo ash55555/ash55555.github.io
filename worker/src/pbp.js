@@ -18,7 +18,7 @@ const clean = (v, max) => String(v == null ? '' : v).replace(/<[^>]*>/g, ' ').re
 // The campaign being joined: its price, its owner's payout account, and the Game Master's name.
 async function target(env, slug) {
   if (!/^[a-z0-9-]{1,60}$/.test(slug)) return null;
-  const row = await env.DB.prepare("SELECT slug, title, type, price, owner_uid, published FROM campaign_content WHERE slug=? AND published=1 AND type='pbp'").bind(slug).first();
+  const row = await env.DB.prepare("SELECT slug, title, type, price, owner_uid, published, provider FROM campaign_content WHERE slug=? AND published=1 AND type='pbp'").bind(slug).first();
   if (!row) return null;
   const account = row.owner_uid ? await gmPayoutAccount(env, row.owner_uid) : cfg(env).company;
   let gmName = 'Ash';
@@ -26,7 +26,7 @@ async function target(env, slug) {
     const prof = await env.DB.prepare('SELECT data FROM gm_profiles WHERE uid=?').bind(row.owner_uid).first();
     try { gmName = (prof && JSON.parse(prof.data).name) || 'the Game Master'; } catch { gmName = 'the Game Master'; }
   }
-  return { slug: row.slug, title: row.title, ownerUid: row.owner_uid || null, price: row.price > 0 ? row.price : DEFAULT_PRICE, account, gmName };
+  return { slug: row.slug, title: row.title, ownerUid: row.owner_uid || null, price: row.price > 0 ? row.price : DEFAULT_PRICE, account, gmName, provider: row.provider || 'whop' };
 }
 
 async function tellGm(env, sendEmail, mode, m, gameTitle) {
@@ -94,6 +94,8 @@ export async function handlePbp(request, env, corsHeaders, origin, action, sendE
     const t = await target(env, String(body.slug || '').toLowerCase());
     if (!t) return json({ error: 'That game could not be found.' }, 404, corsHeaders);
     if (t.ownerUid === user.sub) return json({ error: 'You cannot join your own game.' }, 400, corsHeaders);
+    // Joining pays through Whop below; a play-by-post game set up on Stripe cannot take members until this moves to Stripe.
+    if (t.provider === 'stripe') return json({ error: 'This game is not open for members yet.' }, 409, corsHeaders);
     if (!t.account) return json({ error: t.gmName + ' has not finished setting up payouts yet, so this game cannot take members yet.' }, 409, corsHeaders);
     const already = await env.DB.prepare("SELECT 1 AS x FROM pbp_members WHERE mode=? AND slug=? AND from_uid=? AND status='joined'").bind(c.mode, t.slug, user.sub).first();
     if (already) return json({ error: 'You have already joined this game.' }, 400, corsHeaders);

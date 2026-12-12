@@ -113,14 +113,8 @@
       if (!list.children.length) { var ended = document.createElement('p'); ended.textContent = 'This table has no upcoming sessions right now.'; list.appendChild(ended); }
     }
 
-    var pay = document.querySelector('.blog-payment');
-    if (pay) {
-      pay.hidden = false;
-      // the price and opening date are already at the top of the booking card right above this
-      pay.innerHTML = '<h2>Interested in this table?</h2>' +
-        '<p>Meet the Game Master, read about how they run their tables, and send them a message.</p>' +
-        '<div class="blog-payment-actions"><a class="btn btn-primary" href="' + profile + '">Meet the Game Master</a></div>';
-    }
+    // No extra box under the booking card: the card already links to the Game Master and has a
+    // "Questions first? Message ..." button, exactly like Ash's own campaign pages.
     document.querySelectorAll('.js-email-trigger').forEach(function (b) { b.remove(); });
     if (d.bookable) openSeats(d, opensLater);
   }
@@ -447,9 +441,20 @@
     var grid = document.getElementById('more-games-grid');
     var section = document.getElementById('more-games-section');
     var slug = d.gm || 'ash';
-    return fetch(WORKER + '/content/public-list?gm=' + encodeURIComponent(slug)).then(function (r) { return r.ok ? r.json() : null; }).then(function (res) {
+    // Ash's session times live in Firebase, not in this list, so they are read once to leave out a game with none.
+    var ashSlots = d.gm || typeof firebase === 'undefined' ? Promise.resolve(null)
+      : firebase.database().ref('campaigns').once('value').then(function (s) { return s.val() || {}; }).catch(function () { return null; });
+    var listed = fetch(WORKER + '/content/public-list?gm=' + encodeURIComponent(slug)).then(function (r) { return r.ok ? r.json() : null; });
+    return Promise.all([listed, ashSlots]).then(function (got) {
+      var res = got[0], fb = got[1];
       var all = (res && res.campaigns) || [];
-      var list = all.filter(function (c) { return c.slug !== d.slug; });
+      // Only games a visitor could actually join: bookable, and (apart from play-by-post) with at least one session time.
+      var list = all.filter(function (c) {
+        if (c.slug === d.slug || c.bookable === false) return false;
+        if (c.type === 'pbp') return true;
+        if (c.slots) return Object.keys(c.slots).length > 0;
+        return !fb || !!(fb[c.slug] && fb[c.slug].slots);
+      });
       if (list.length && grid && section) {
         list.forEach(function (c) { grid.appendChild(moreGamesCard(c)); });
         section.hidden = false;
@@ -534,7 +539,9 @@
     var s = sessionSummary();
     var min = d.minPlayers || 3;
     var opensLater = d.openMode === 'date' && d.openAt && new Date(d.openAt + 'T00:00:00Z').getTime() > Date.now();
-    var gmUnbookable = !!d.gm && !d.bookable;
+    // Nothing can be booked yet: the Game Master's payment account for it is not ready, or it is a
+    // play-by-post game on Stripe (joining one still pays through Whop, so the server refuses it).
+    var gmUnbookable = (!!d.gm && !d.bookable) || (type === 'pbp' && d.provider === 'stripe');
     // Not one session a visitor could pick: no time slots at all, or only one-shots that already ran.
     var noSessions = type !== 'pbp' && !s.groups && !s.full && !s.paused;
     var sched = document.querySelector('.article-schedule');
@@ -567,7 +574,8 @@
 
     // Status pill
     var status = '', tone = 'open';
-    if (noSessions) { status = 'No sessions scheduled'; tone = 'full'; }
+    if (gmUnbookable) { status = 'Opening soon'; tone = 'soon'; }
+    else if (noSessions) { status = 'No sessions scheduled'; tone = 'full'; }
     else if (opensLater) { status = 'Opens ' + new Date(d.openAt + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }); tone = 'soon'; }
     else if (type !== 'pbp' && !gmUnbookable) {
       if (!s.groups && s.full) { status = 'Table full'; tone = 'full'; }
@@ -615,15 +623,33 @@
     notice.hidden = !needOne;
     if (needOne) notice.textContent = 'This table needs at least ' + min + ' players. ' + (min - s.filled) + ' more and the party is set.';
 
-    // Join button and the line under it
+    // Join button and the line under it: always the same gold button in the same place, on every
+    // campaign by every Game Master, and only clickable when there is something to join.
     var join = document.getElementById('join-campaign-btn');
     var fine = document.getElementById('book-fine');
-    var noJoin = type === 'pbp' || gmUnbookable;
-    join.hidden = noJoin;
-    fine.hidden = noJoin || noSessions;
-    if (!noJoin) {
+    if (!fine.dataset.text) fine.dataset.text = fine.textContent;
+    join.hidden = false;
+    if (gmUnbookable) {
+      join.disabled = true;
+      join.textContent = 'Opening soon';
+      fine.hidden = true;
+    } else if (type === 'pbp') {
+      fine.hidden = false;
+      fine.textContent = 'One payment joins this story. Play whenever you can, there are no scheduled sessions.';
+      if (!join.dataset.pbpWired) {
+        join.dataset.pbpWired = '1';
+        join.disabled = false;
+        join.textContent = 'Join Play-by-Post';
+        var pbpStatus = el('p', 'slot-status');
+        pbpStatus.id = 'pbp-join-status';
+        join.insertAdjacentElement('afterend', pbpStatus);
+        if (window.AshPbp) window.AshPbp.wireJoin(d.slug, join, pbpStatus);
+      }
+    } else {
       var allFull = !s.groups && s.full;
       var allPaused = !s.groups && !s.full && s.paused;
+      fine.hidden = noSessions;
+      fine.textContent = fine.dataset.text;
       join.disabled = !!(allFull || allPaused || noSessions);
       join.textContent = noSessions ? 'No sessions scheduled yet' : allFull ? 'Table is full' : allPaused ? 'Not running right now' : opensLater ? 'Reserve your seat' : type === 'oneshot' ? 'Join One-Shot' : 'Join Campaign';
     }
@@ -646,6 +672,7 @@
     var btn = document.getElementById('join-campaign-btn');
     if (!btn) return;
     btn.addEventListener('click', function () {
+      if (bookData && bookData.type === 'pbp') return; // play-by-post joins through pbp-ui.js's own handler on this button
       var chips = Array.prototype.slice.call(document.querySelectorAll('.session-chip')).filter(function (c) { return !c.disabled; });
       if (chips.length === 1) { chips[0].click(); return; }
       var sched = document.querySelector('.article-schedule');
@@ -654,28 +681,36 @@
   }
   setupJoinButton();
 
+  // The side column follows the page and never gets a scrollbar of its own. When it fits in the
+  // window it stays put 90px from the top, as before; when it is taller (a long booking card, a short
+  // screen) its "top" is lowered so it scrolls along with the page until its bottom shows, then stays.
+  function fitSidebar() {
+    var side = document.querySelector('.article-sidebar');
+    if (!side) return;
+    if (getComputedStyle(side).position !== 'sticky') { side.style.top = ''; return; }
+    side.style.top = Math.min(90, window.innerHeight - side.offsetHeight) + 'px';
+  }
+  (function () {
+    var side = document.querySelector('.article-sidebar');
+    if (!side) return;
+    fitSidebar();
+    window.addEventListener('resize', fitSidebar);
+    window.addEventListener('load', fitSidebar);
+    if (window.ResizeObserver) new ResizeObserver(fitSidebar).observe(side);
+  })();
+
   function openDateLong(ymd) {
     var p = ymd.split('-').map(Number);
     return new Date(p[0], p[1] - 1, p[2]).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' });
   }
 
   // Play-by-post has no schedule at all: text-based and asynchronous, so the "Session Time"
-  // section never applies, and joining is one flat payment instead of picking a session.
+  // section never applies. Joining is one flat payment, made from the booking card's own Join
+  // button (see refreshBookCard), so the page has the same shape as every other campaign.
   function applyPbpUi(d) {
     var schedule = document.querySelector('.article-schedule');
     if (schedule) schedule.hidden = true;
-    var pay = document.querySelector('.blog-payment');
-    if (pay) {
-      var price = '$' + (d.price % 1 === 0 ? d.price : d.price.toFixed(2)) + ' USD, paid once' +
-        (d.serviceFee > 0 ? ' + $' + (d.serviceFee % 1 === 0 ? d.serviceFee : d.serviceFee.toFixed(2)) + ' service fee' : '');
-      pay.hidden = false;
-      pay.innerHTML = '<h2>Want in?</h2><p class="blog-payment-price">' + price + '</p>' +
-        '<p>This is a play-by-post game: text-based and asynchronous, with no scheduled sessions. Pay once to join, then play whenever you can.</p>' +
-        '<div class="blog-payment-actions"><button type="button" class="btn btn-primary" id="pbp-join-btn">Join this story</button></div>' +
-        '<p class="slot-status" id="pbp-join-status"></p>';
-    }
     document.querySelectorAll('.js-email-trigger').forEach(function (b) { b.remove(); });
-    if (window.AshPbp) window.AshPbp.wireJoin(d.slug, 'pbp-join-btn', 'pbp-join-status');
   }
 
   // Once the Game Master's payout account is approved their sessions can be joined like any other,

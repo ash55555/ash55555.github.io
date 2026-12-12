@@ -5,23 +5,23 @@
     <priority>1.0</priority>
   </url>
   <url>
-    <loc>https://ashtabletop.com/blog/flying-city.html</loc>
+    <loc>https://ashtabletop.com/blog/campaign.html?slug=the-prophecy-of-the-flying-city</loc>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://ashtabletop.com/blog/curse-of-strahd.html</loc>
+    <loc>https://ashtabletop.com/blog/campaign.html?slug=curse-of-strahd-2</loc>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://ashtabletop.com/blog/ravenloft-undead-survival.html</loc>
+    <loc>https://ashtabletop.com/blog/campaign.html?slug=ravenloft-undead-survival-2</loc>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://ashtabletop.com/blog/crooked-moon.html</loc>
+    <loc>https://ashtabletop.com/blog/campaign.html?slug=the-crooked-moon</loc>
     <priority>0.8</priority>
   </url>
   <url>
-    <loc>https://ashtabletop.com/blog/witchlight.html</loc>
+    <loc>https://ashtabletop.com/blog/campaign.html?slug=the-wild-beyond-the-witchlight</loc>
     <priority>0.8</priority>
   </url>
 </urlset>

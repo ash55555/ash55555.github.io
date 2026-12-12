@@ -181,9 +181,9 @@ body.theme-flying-city {
 
 .article-main { min-width: 0; }
 
-/* Stays in view while the story scrolls. On a short screen, or a table with many session groups,
-   the card can be taller than the window: then the column scrolls on its own, so the Join button
-   is always reachable instead of stuck below the bottom edge. */
+/* Stays in view while the story scrolls, and never scrolls on its own. When the column is taller
+   than the window, campaign-content.js lowers its "top" so it rides along with the page until its
+   bottom (the Join button) is in view, and only then stays put. */
 .article-sidebar {
   position: sticky;
   top: 90px;
@@ -192,11 +192,6 @@ body.theme-flying-city {
   gap: 1.5em;
   padding: 3em 0.6em 1em;
   margin: 0 -0.6em;
-  max-height: calc(100vh - 90px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(155, 109, 255, 0.4) transparent;
 }
 
 .article-sidebar > * {
