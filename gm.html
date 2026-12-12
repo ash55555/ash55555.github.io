@@ -60,6 +60,7 @@
       <span></span><span></span><span></span>
     </button>
     <div class="nav-links" id="nav-links">
+      <a href="#reviews" hidden>Reviews</a>
       <a href="#contact">Contact</a>
       <div class="nav-auth">
         <button type="button" class="nav-login js-signup-trigger" data-mode="login">Log In</button>
@@ -97,13 +98,17 @@
           <ul class="hero-tables" data-field="tables"></ul>
         </div>
         <div class="hero-actions">
+          <a href="#campaigns" class="btn btn-primary">
+            <img class="icon icon-d20" src="medie/d20-icon.png?v=20260929a" alt="">
+            View Campaigns
+          </a>
           <button type="button" class="btn btn-discord js-message-gm" data-slug="">
             <svg class="icon"><use href="#icon-chat"/></svg>
             <span class="chat-label">Chat</span>
           </button>
           <span class="follow-mount" id="follow-mount"></span>
         </div>
-              </div>
+      </div>
     </div>
   </section>
 
@@ -115,7 +120,7 @@
     <div class="section-head">
       <p class="eyebrow">Party Feedback</p>
       <h2>What Players Are Saying</h2>
-      <p class="section-sub">Straight from the people who sit at the table.</p>
+      <p class="section-sub">Straight from the people who sit at my table.</p>
     </div>
     <div class="reviews-marquee">
       <div class="reviews-track"></div>
@@ -123,7 +128,7 @@
   </section>
 
   <!-- ================= CAMPAIGNS ================= -->
-  <section class="campaigns" id="campaigns" hidden>
+  <section class="campaigns" id="campaigns">
     <div class="section-head">
       <p class="eyebrow">Open Tables</p>
       <h2>Current Campaigns</h2>
@@ -137,9 +142,9 @@
     <div class="contact-inner">
       <p class="eyebrow">Get In Touch</p>
       <h2>Have a seat waiting for you.</h2>
-      <p class="section-sub">The fastest way to reach this Game Master is to send a message right here on the site. Ask about open seats, scheduling, or anything else 👋</p>
+      <p class="section-sub">Ask about open seats or scheduling. Send a message right here on the site, and the reply lands in your Messages. Want to run your own games here? <a href="apply.html" style="color: var(--gold); font-weight: 700;">Apply to be a Game Master</a>.</p>
       <div class="contact-actions">
-        <button type="button" class="btn btn-discord btn-large js-message-gm" data-slug="">
+        <button type="button" class="btn btn-primary btn-large js-message-gm" data-slug="" style="margin-top: 1.4em;">
           <svg class="icon"><use href="#icon-chat"/></svg>
           <span class="chat-label">Chat</span>
         </button>
@@ -244,6 +249,7 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
 <script src="firebase-init.js"></script>
 <script>if (["localhost", "127.0.0.1"].indexOf(location.hostname) !== -1) document.write('<scr' + 'ipt src="ash-preview.js"></scr' + 'ipt>');</script>
+<script src="joined-games.js?v=20261003a"></script>
 
 <script>
 (function () {
@@ -257,14 +263,23 @@
 <script src="follow-ui.js?v=20261211a"></script>
 <script src="gm-catalog.js?v=20261211a"></script>
 <script src="gm-theme.js?v=20261008a"></script>
-<script src="gm-render.js?v=20261008a"></script>
+<script src="gm-render.js?v=20261212a"></script>
 <script src="tip-ui.js?v=20261110a"></script>
-<script src="pbp-ui.js?v=20261211a"></script>
-<script src="gm-campaigns.js?v=20261212a"></script>
+<script src="pbp-ui.js?v=20261212a"></script>
+<script src="gm-campaigns.js?v=20261212b"></script>
 <script>
 // Social buttons without a real link yet are not shown to visitors.
 document.querySelectorAll('.social-btn').forEach(function (a) { if (a.getAttribute('href') === '#') a.remove(); });
 if (!document.querySelector('.social-btn')) { var box = document.querySelector('.profile-socials'); if (box) box.remove(); }
+// The "Reviews" link in the top bar shows once this Game Master has reviews to jump to.
+(function () {
+  var section = document.getElementById('reviews');
+  var link = document.querySelector('.nav-links a[href="#reviews"]');
+  if (!section || !link) return;
+  function sync() { link.hidden = section.hidden; }
+  new MutationObserver(sync).observe(section, { attributes: true, attributeFilter: ['hidden'] });
+  sync();
+})();
 </script>
 <script src="site-footer.js?v=20261211b" defer></script>
 </body>

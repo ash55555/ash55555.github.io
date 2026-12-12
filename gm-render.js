@@ -136,14 +136,20 @@
     }
   }
 
+  // Settles with the profile once the page has drawn it (null if there is none), so other parts
+  // of a profile page, like its campaign cards, can use the Game Master's own picture.
+  var readyDone;
+  var ready = new Promise(function (resolve) { readyDone = resolve; });
+
   window.GmStore = Store;
-  window.GmRender = { apply: apply, safeUrl: safeUrl };
+  window.GmRender = { apply: apply, safeUrl: safeUrl, ready: ready };
 
   // A profile page loads whatever its GM has saved. If nothing is saved yet, the page keeps its own text.
   document.addEventListener('DOMContentLoaded', function () {
     var slug = document.body.getAttribute('data-gm-slug');
-    if (!slug || !window.GmCatalog) return;
+    if (!slug || !window.GmCatalog) { readyDone(null); return; }
     Store.loadPublic(slug).then(function (p) {
+      readyDone(p || null);
       if (p) { apply(p); return; }
       // A Game Master who has not filled in their profile yet
       if (document.body.hasAttribute('data-gm-generic')) {

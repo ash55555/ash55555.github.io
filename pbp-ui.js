@@ -45,7 +45,7 @@
 
     api('start', { slug: slug }).then(function (d) {
       body.innerHTML = '';
-      body.appendChild(el('h3', null, 'Join ' + d.title + ' — ' + DOLLAR + d.amount));
+      body.appendChild(el('h3', null, 'Join ' + d.title + ' for ' + DOLLAR + d.amount));
       var note = el('p', 'tip-sub', 'Enter your card below. Paid once, nothing is kept on file.');
       var host = el('div', 'tip-embed');
       body.append(note, host);
