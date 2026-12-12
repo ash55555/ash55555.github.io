@@ -26,12 +26,17 @@ import { handleContentAdmin, handleContentPublic, handleContentPublicList, handl
 import { handleFollow } from './follow.js';
 import { handlePbp, handlePbpStatus, runPendingPbp } from './pbp.js';
 import { handleApply } from './apply.js';
+import { handleSitePage, handleGmAvatar } from './share.js';
 
 const FIREBASE_JWKS_URL =
   'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
 
 export default {
   async fetch(request, env) {
+    // The site itself (ashtabletop.com): only link previews for the shared campaign and Game Master pages, see share.js.
+    const host = new URL(request.url).hostname;
+    if (host === 'ashtabletop.com' || host === 'www.ashtabletop.com') return handleSitePage(request, env);
+
     const allowedOrigins = env.ALLOWED_ORIGIN.split(',').map((o) => o.trim());
     const requestOrigin = request.headers.get('Origin');
     const originOk = allowedOrigins.includes(requestOrigin);
@@ -95,6 +100,9 @@ export default {
     if (url.pathname === '/home/public' && request.method === 'GET') {
       return handleHome(request, env, corsHeaders);
     }
+    if (url.pathname.startsWith('/gm/avatar/') && (request.method === 'GET' || request.method === 'HEAD')) {
+      return handleGmAvatar(env, url.pathname.slice('/gm/avatar/'.length));
+    }
     if (url.pathname.startsWith('/gm/')) {
       return handleGm(request, env, corsHeaders, originOk ? requestOrigin : null, url.pathname.slice('/gm/'.length));
     }
@@ -104,7 +112,7 @@ export default {
     if (url.pathname.startsWith('/review/')) {
       return handleReview(request, env, corsHeaders, originOk ? requestOrigin : null, url.pathname.slice('/review/'.length), sendEmail);
     }
-    if (url.pathname.startsWith('/content/banner/') && request.method === 'GET') {
+    if (url.pathname.startsWith('/content/banner/') && (request.method === 'GET' || request.method === 'HEAD')) {
       return handleContentBanner(request, env, corsHeaders, url.pathname.slice('/content/banner/'.length));
     }
     if (url.pathname === '/content/public-list' && request.method === 'GET') {
