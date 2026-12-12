@@ -81,9 +81,14 @@ export async function handleGmAvatar(env, slug) {
 export async function handleSitePage(request, env) {
   const url = new URL(request.url);
   const kind = url.pathname === '/blog/campaign.html' ? 'campaign' : url.pathname === '/gm.html' ? 'gm' : null;
-  const page = await fetch(request);
   const slug = url.searchParams.get('slug') || '';
-  if (!kind || request.method !== 'GET' || page.status !== 200 || !/^[a-z0-9-]{1,80}$/.test(slug)) return page;
+  if (!kind || request.method !== 'GET' || !/^[a-z0-9-]{1,80}$/.test(slug)) return fetch(request);
+  // Always ask GitHub for the whole page. Facebook's crawler asks for "part" of it (a Range request) and
+  // browsers ask "has it changed?"; either way GitHub would answer with a 206 or 304 that cannot be filled in.
+  const headers0 = new Headers(request.headers);
+  ['range', 'if-range', 'if-none-match', 'if-modified-since'].forEach((h) => headers0.delete(h));
+  const page = await fetch(new Request(request.url, { method: 'GET', headers: headers0 }));
+  if (page.status !== 200) return page;
   const html = await page.text();
   const headers = new Headers(page.headers);
   headers.delete('content-length');

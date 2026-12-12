@@ -223,10 +223,10 @@
 <script src="firebase-init.js?v=20260926b"></script>
 <script>if (["localhost", "127.0.0.1"].indexOf(location.hostname) !== -1) document.write('<scr' + 'ipt src="ash-preview.js"></scr' + 'ipt>');</script>
 <script src="tz.js?v=20260927a"></script>
-<script src="nav-user.js?v=20261211a"></script>
+<script src="nav-user.js?v=20261212a"></script>
 <script src="modules.js?v=20260927a"></script>
 <script src="reviews-ui.js?v=20261121a"></script>
-<script src="messages-ui.js?v=20261126b"></script>
+<script src="messages-ui.js?v=20261212a"></script>
 <script src="profile.js?v=20261009a"></script>
 <script>
 (function () {
@@ -235,8 +235,13 @@
   var inst = null;
   function getToken() { return firebase.auth().currentUser.getIdToken(); }
   function setBadge(n) { badge.hidden = !n; badge.textContent = n > 9 ? '9+' : String(n); }
+  // ?with=<Game Master page name>: a Message button sent you here, so open that chat.
+  var withSlug = new URLSearchParams(window.location.search).get('with');
   function show() {
-    if (!inst) inst = Messages.mount(document.getElementById('me-messages'), { getToken: getToken, onUnread: setBadge });
+    if (!inst) {
+      inst = Messages.mount(document.getElementById('me-messages'), { getToken: getToken, onUnread: setBadge });
+      if (withSlug && inst.openSlug) { inst.openSlug(withSlug); withSlug = null; history.replaceState(null, '', window.location.pathname + window.location.hash); }
+    }
     else inst.refresh();
   }
   new MutationObserver(function () { if (!panel.hidden) show(); }).observe(panel, { attributes: true, attributeFilter: ['hidden'] });

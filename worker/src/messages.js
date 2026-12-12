@@ -120,8 +120,17 @@ export async function handleMessages(request, env, corsHeaders, origin, action, 
     }
 
     if (action === 'thread') {
-      const other = String(body.with || '');
+      // withSlug: a Game Master's page slug ('ash' for Ash), for the Message buttons that open the inbox straight
+      // on that Game Master's chat, even before the first message (the chat is then simply empty).
+      let other = String(body.with || '');
+      if (!other && body.withSlug) {
+        const slug = String(body.withSlug).toLowerCase();
+        if (slug === 'ash') other = env.ADMIN_UID;
+        else { const row = await env.DB.prepare('SELECT uid FROM gm_profiles WHERE slug=?').bind(slug).first(); other = row ? row.uid : ''; }
+        if (!other) return json({ error: 'That Game Master could not be found.' }, 404, corsHeaders);
+      }
       if (!other) return json({ error: 'Missing person.' }, 400, corsHeaders);
+      if (other === me) return json({ error: 'This is your own page, so there is nobody to message here.' }, 400, corsHeaders);
       const conv = convKey(me, other);
       const rows = (await env.DB.prepare('SELECT id, from_uid, body, read_at, created_at FROM messages WHERE conv=? ORDER BY id DESC LIMIT 200').bind(conv).all()).results.reverse();
       await env.DB.prepare('UPDATE messages SET read_at=? WHERE conv=? AND to_uid=? AND read_at IS NULL').bind(new Date().toISOString(), conv, me).run();

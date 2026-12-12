@@ -201,7 +201,7 @@ const SESSION_SEATS = {
 
 function openChatFallback() {
   if (window.AshOpenEmailForm) window.AshOpenEmailForm();
-  else window.location.href = 'ash.html#contact';
+  else window.location.href = '/ash.html#contact';
 }
 
 function sessionKey(campaign, slot) {

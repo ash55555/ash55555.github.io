@@ -222,7 +222,7 @@
       var sub = (person.isGm ? 'Game Master' : 'Player') + (person.context ? ' · ' + person.context : '');
       who.appendChild(el('span', null, sub));
       headEl.appendChild(who);
-      if (person.slug === 'ash') { var pl = el('a', 'msg-link', 'View profile'); pl.href = 'ash.html'; headEl.appendChild(pl); }
+      if (person.slug) { var pl = el('a', 'msg-link', 'View profile'); pl.href = person.slug === 'ash' ? '/ash.html' : '/gm.html?slug=' + encodeURIComponent(person.slug); headEl.appendChild(pl); }
       var rep = el('button', 'msg-report', 'Report'); rep.type = 'button';
       rep.title = 'Send this conversation to Ash if something is wrong';
       rep.addEventListener('click', function () {
@@ -305,6 +305,18 @@
       }).catch(function (err) { threadCol.innerHTML = ''; shell = null; threadCol.appendChild(el('div', 'msg-thread-empty', err.message)); });
     }
 
+    // Opens the chat with a Game Master by their page name ('ash' for Ash): the Message buttons on game
+    // and profile pages land here, so the chat is ready to type in even before the first message.
+    function openSlug(slug) {
+      return api('thread', { withSlug: slug }, getToken).then(function (d) {
+        openWith = d.with.uid;
+        if (!shell || shell.uid !== d.with.uid) buildShell(d.with);
+        paintLog(d);
+        shell.ta.focus();
+        return loadList();
+      }).catch(function (err) { threadCol.innerHTML = ''; shell = null; threadCol.appendChild(el('div', 'msg-thread-empty', err.message)); });
+    }
+
     function tick() {
       if (!container.offsetParent) return; // not on screen
       loadList();
@@ -320,7 +332,7 @@
     showEmptyThread();
     loadList();
     timer = setInterval(tick, 15000);
-    return { refresh: loadList, open: openThread, stop: function () { clearInterval(timer); } };
+    return { refresh: loadList, open: openThread, openSlug: openSlug, stop: function () { clearInterval(timer); } };
   }
 
   // The little unread counter, for the buttons that open Messages.
@@ -364,7 +376,7 @@
         box.innerHTML = '';
         box.appendChild(el('h3', null, 'Sent'));
         box.appendChild(el('p', 'msg-modal-help', 'Your message is on its way to ' + o.name + '.'));
-        var go = el('a', 'btn btn-primary', o.backLabel || 'Open my messages'); go.href = o.backHref || 'profile.html#me-messages';
+        var go = el('a', 'btn btn-primary', o.backLabel || 'Open my messages'); go.href = o.backHref || '/profile.html#me-messages';
         // A link back to the page you are already on only changes the address bar, so the button looks dead and the
         // box stays open. When the page can open Messages itself, close this box and do that instead.
         if (o.onOpen) go.addEventListener('click', function (e) { e.preventDefault(); close(); o.onOpen(); });
@@ -376,16 +388,31 @@
 
   window.Messages = { mount: mount, pollUnread: pollUnread, openCompose: openCompose, preview: preview };
 
-  // The "Message <name>" button on a Game Master's profile page.
+  // Every "Message <name>" button (game pages, Game Master pages, Ash's page) takes you to your Messages
+  // with that Game Master's chat already open. Signed out, it opens the usual log-in box first and goes
+  // on to the chat once you are in (only from the same page, and only for a few minutes).
+  var PENDING = 'ashMsgAfterLogin';
+  function goChat(slug) { window.location.href = '/profile.html?with=' + encodeURIComponent(slug) + '#me-messages'; }
   document.addEventListener('click', function (e) {
     var btn = e.target.closest && e.target.closest('.js-message-gm');
     if (!btn) return;
+    var slug = btn.dataset.slug || '';
     var user = window.firebase && firebase.auth && firebase.auth().currentUser;
     if (!user && !preview) {
+      if (slug) { try { sessionStorage.setItem(PENDING, JSON.stringify({ slug: slug, page: location.pathname + location.search, at: Date.now() })); } catch (err) { /* private mode */ } }
       var login = document.querySelector('.nav-login');
       if (login) login.click(); else window.alert('Please log in to send a message.');
       return;
     }
-    openCompose({ toSlug: btn.dataset.slug, name: btn.dataset.name || 'this GM', getToken: function () { return user.getIdToken(); } });
+    if (slug && !preview) { goChat(slug); return; }
+    openCompose({ toSlug: slug || 'ash', name: btn.dataset.name || 'this GM', getToken: function () { return user.getIdToken(); } });
   });
+  try {
+    if (window.firebase && firebase.apps && firebase.apps.length) firebase.auth().onAuthStateChanged(function (u) {
+      if (!u) return;
+      var p = null;
+      try { p = JSON.parse(sessionStorage.getItem(PENDING) || 'null'); sessionStorage.removeItem(PENDING); } catch (err) { p = null; }
+      if (p && p.slug && p.page === location.pathname + location.search && Date.now() - p.at < 10 * 60000) goChat(p.slug);
+    });
+  } catch (err) { /* no log-in on this page */ }
 })();

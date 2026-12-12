@@ -19,8 +19,8 @@ var AshNav = (function () {
   // clicking one goes to the admin page.
   var ADMIN_TAB = { review: 'reviews', gm_application: 'applications' };
   function adminLink(n) {
-    if (n.game) return 'admin.html#game=' + encodeURIComponent(n.game);
-    return 'admin.html#tab=' + (ADMIN_TAB[n.kind] || 'notifications');
+    if (n.game) return '/admin.html#game=' + encodeURIComponent(n.game);
+    return '/admin.html#tab=' + (ADMIN_TAB[n.kind] || 'notifications');
   }
   var DM_KINDS = { joined: 1, left: 1, skipped_player: 1, review: 1, new_account: 1, gm_application: 1, charge_failed: 1, gave_up: 1, unknown: 1, reminder: 1 };
   var ICON = {
@@ -87,8 +87,8 @@ var AshNav = (function () {
       '<button type="button" class="nu-avatar" aria-label="Your account" aria-haspopup="true" aria-expanded="false"><span class="nu-avatar-img"></span></button>' +
       '<div class="nu-panel nu-menu" hidden>' +
       '<div class="nu-menu-head"><span class="nu-avatar-img nu-avatar-img-lg"></span><div><strong class="nu-menu-name"></strong><span class="nu-menu-email"></span></div></div>' +
-      '<a class="nu-menu-item" href="profile.html">' + ICON.profile + '<span>My profile</span></a>' +
-      '<a class="nu-menu-item" href="profile.html#me-schedule">' + ICON.schedule + '<span>My schedule</span></a>' +
+      '<a class="nu-menu-item" href="/profile.html">' + ICON.profile + '<span>My profile</span></a>' +
+      '<a class="nu-menu-item" href="/profile.html#me-schedule">' + ICON.schedule + '<span>My schedule</span></a>' +
       '<button type="button" class="nu-menu-item nu-logout">' + ICON.logout + '<span>Log out</span></button>' +
       '</div>' +
       '</div>';
@@ -126,7 +126,7 @@ var AshNav = (function () {
       if ((profile.isAdmin || profile.isGm) && !adminLink) {
         adminLink = document.createElement('a');
         adminLink.className = 'nu-menu-item nu-menu-admin';
-        adminLink.href = 'admin.html';
+        adminLink.href = '/admin.html';
         adminLink.innerHTML = ICON.admin + '<span>GM Dashboard</span>';
         menu.insertBefore(adminLink, menu.querySelector('.nu-logout'));
       } else if (!(profile.isAdmin || profile.isGm) && adminLink) {
@@ -149,7 +149,7 @@ var AshNav = (function () {
         }
         if (n.kind === 'review_invite') {
           item.classList.add('nu-item-link');
-          item.addEventListener('click', function () { window.location.href = 'profile.html#me-review'; });
+          item.addEventListener('click', function () { window.location.href = '/profile.html#me-review'; });
         }
         list.appendChild(item);
       });

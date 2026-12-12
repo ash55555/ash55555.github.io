@@ -329,12 +329,12 @@ function personalizeDm() {
   if (ask) ask.textContent = 'Chat with ' + name + ' first. No pressure, no commitment.';
   const link = document.querySelector('.pp-talk a');
   if (link) {
-    link.href = 'gm.html?slug=' + encodeURIComponent(dm.slug);
+    link.href = '/profile.html?with=' + encodeURIComponent(dm.slug) + '#me-messages';
     link.removeAttribute('target');
-    for (const n of link.childNodes) if (n.nodeType === 3 && n.textContent.trim()) n.textContent = ' Talk to ' + name + ' ';
+    for (const n of link.childNodes) if (n.nodeType === 3 && n.textContent.trim()) n.textContent = ' Message ' + name + ' ';
   }
   const closed = $('pp-join-closed');
-  if (closed) closed.textContent = 'Online booking for this group is opening soon. Tap Talk to ' + name + ' above and they will save you a seat.';
+  if (closed) closed.textContent = 'Online booking for this group is opening soon. Tap Message ' + name + ' above and they will save you a seat.';
   // Only touch a paragraph that actually says "Message Ash" -- re-stamping every .pp-fineprint
   // paragraph via textContent, even ones that don't match, was flattening other paragraphs'
   // nested HTML (links, the <span> the consent price lives in) back to plain text on every
