@@ -1,13 +1,8 @@
-// Adds a homepage card for every campaign published through the admin
-// Campaigns tab that ISN'T one of the site's 5 original hand-built pages.
-// Those 5 keep their existing hand-authored cards above untouched; this
-// only appends cards for anything new, so publishing a campaign in admin
-// makes it show up here automatically, with no HTML to hand-write.
+// Draws the "Current Campaigns" cards on ash.html: one card for every campaign
+// published through the admin Campaigns tab, and nothing else. The admin list is
+// the only source, so publishing, editing or deleting a campaign there is all it
+// takes; there are no hand-written cards in the page left to fall out of step.
 (function () {
-  var RESERVED = {
-    'flying-city': 1, 'curse-of-strahd': 1, 'ravenloft-undead-survival': 1,
-    'crooked-moon': 1, 'witchlight': 1,
-  };
   var WORKER = 'https://ash-tabletop-announcements.ash-tabletop.workers.dev';
 
   function el(tag, cls) {
@@ -223,17 +218,28 @@
     fetch(WORKER + '/content/public-list')
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (d) {
-        if (!d || !d.campaigns) return;
+        if (!d || !d.campaigns) throw new Error('no list');
+        var shown = 0;
         d.campaigns.forEach(function (c) {
           // A play-by-post game has no schedule at all, so this card (built entirely
           // around a session-time chip) doesn't fit it. It still shows on its own page;
           // skipped here until the homepage has a card shape that doesn't assume one.
-          if (RESERVED[c.slug] || c.type === 'pbp') return;
+          if (c.type === 'pbp') return;
           var built = buildCard(c);
           grid.appendChild(built.art);
           watchLiveTime(c.slug, built.chip);
+          shown++;
         });
+        if (!shown) note('No campaigns are open right now. Check back soon!');
       })
-      .catch(function () { /* the homepage just keeps showing the original 5 */ });
+      .catch(function () { note('The campaigns could not be loaded right now. Please refresh the page in a moment.'); });
+
+    function note(text) {
+      var p = el('p', 'section-sub');
+      p.style.gridColumn = '1 / -1';
+      p.style.textAlign = 'center';
+      p.textContent = text;
+      grid.appendChild(p);
+    }
   });
 })();
