@@ -4,7 +4,7 @@
 
 import { cfg, loadGames, upcoming, sessionsBetween } from './pay.js';
 import { gmStatus } from './gm.js';
-import { gmGameBookable } from './content.js';
+import { listingStatus } from './listing.js';
 
 // Names that are game systems, so a system listed under "tools" still counts when people search by system.
 const SYSTEM_NAMES = ['D&D 5e', 'D&D 5.5 (2024)', 'Pathfinder 2e', 'Call of Cthulhu', 'Vampire: The Masquerade', 'Blades in the Dark', 'Starfinder', 'Shadowrun', 'Savage Worlds', 'Dungeon Crawl Classics'];
@@ -31,13 +31,15 @@ export async function handleHome(request, env, corsHeaders) {
   const online = {};
   (await env.DB.prepare("SELECT game, SUM(seats) AS n FROM players WHERE mode=? AND status='active' GROUP BY game").bind(mode).all()).results.forEach((r) => { online[r.game] = r.n; });
   const openOf = (g) => Math.max(0, g.max - g.legacyFilled - (online[g.key] || 0));
+  // The one rule for whether a game is on the site at all (the Game Masters' dashboards show the same answer, with the reason).
+  const listing = await listingStatus(env, rows, { games, online, now });
 
   const list = [];
   let seatsOpen = 0;
   for (const r of rows) {
     const type = r.type === 'oneshot' || r.type === 'pbp' ? r.type : 'campaign';
-    // A Game Master's game that players cannot book yet (their payment account for it is not ready) is not listed at all.
-    if (!(await gmGameBookable(env, r))) continue;
+    // Not listed: a draft, a game players cannot pay for yet, one with no session coming up, or a full one.
+    if (!listing[r.slug] || !listing[r.slug].live) continue;
     const soon = false; // kept in the response for the pages that still read it
     if (type === 'pbp') {
       // No sessions to schedule around at all: it's simply open (once payouts are ready) or not, no seat cap.

@@ -4,25 +4,9 @@
 // their own (each campaign row remembers its owner, and every route below checks it).
 
 import { verifyUser, cfg, notifyPlayer } from './pay.js';
-import { gmPayoutAccount } from './connect.js';
-import { gmStripeRecipientPayoutAccount } from './stripe.js';
+import { gmGameBookable, listingStatus } from './listing.js';
 import { actorFor, MAX_GM_CAMPAIGNS, MAX_GM_SLOTS, cleanSlot, slotToUtc } from './owner.js';
 import { followersOf } from './follow.js';
-
-// A Stripe-provider campaign is bookable once its owner's Global Payouts account is ready.
-// Mirrors stripeAccountKind in pay.js (the charging-side version of this same check).
-async function stripeReady(env, uid) {
-  return !!(await gmStripeRecipientPayoutAccount(env, uid));
-}
-
-// Whether players can book a Game Master's campaign right now (Ash's own are always bookable). The one
-// rule every public list uses, so a game is never shown as open on one page and closed on another.
-// A play-by-post game on Stripe is not bookable yet: joining one still pays through Whop (pbp.js).
-export async function gmGameBookable(env, row) {
-  if (!row.owner_uid) return true;
-  if (row.type === 'pbp' && row.provider === 'stripe') return false;
-  return !!(await (row.provider === 'stripe' ? stripeReady(env, row.owner_uid) : gmPayoutAccount(env, row.owner_uid)));
-}
 
 const MAX_BANNER_CHARS = 260000; // a landscape banner, base64 text (~190KB of image)
 const FIELDS = ['title', 'eyebrow', 'hook', 'intro', 'world', 'stakes', 'audience', 'tag'];
@@ -217,9 +201,12 @@ export async function handleContentAdmin(request, env, corsHeaders, origin, acti
   try {
     if (action === 'list') {
       const rows = actor.isAdmin
-        ? (await env.DB.prepare('SELECT slug, title, eyebrow, type, banner_id, published, updated_at FROM campaign_content WHERE owner_uid IS NULL ORDER BY updated_at DESC').all()).results
-        : (await env.DB.prepare('SELECT slug, title, eyebrow, type, banner_id, published, updated_at FROM campaign_content WHERE owner_uid=? ORDER BY updated_at DESC').bind(actor.uid).all()).results;
-      return json({ campaigns: rows.map((r) => ({ slug: r.slug, title: r.title, eyebrow: r.eyebrow, type: cleanType(r.type), published: !!r.published, updatedAt: r.updated_at, bannerUrl: r.banner_id ? `${self}/content/banner/${r.banner_id}` : null, reserved: RESERVED_SLUGS.has(r.slug) })) }, 200, corsHeaders);
+        ? (await env.DB.prepare('SELECT slug, title, eyebrow, type, banner_id, published, updated_at, owner_uid, provider FROM campaign_content WHERE owner_uid IS NULL ORDER BY updated_at DESC').all()).results
+        : (await env.DB.prepare('SELECT slug, title, eyebrow, type, banner_id, published, updated_at, owner_uid, provider FROM campaign_content WHERE owner_uid=? ORDER BY updated_at DESC').bind(actor.uid).all()).results;
+      // Whether each one is on the public site right now, and if not, why, so nobody is left wondering where a game went.
+      let listing = {};
+      try { listing = await listingStatus(env, rows, { fresh: true }); } catch { listing = {}; }
+      return json({ campaigns: rows.map((r) => ({ slug: r.slug, title: r.title, eyebrow: r.eyebrow, type: cleanType(r.type), published: !!r.published, updatedAt: r.updated_at, listing: listing[r.slug] || null, bannerUrl: r.banner_id ? `${self}/content/banner/${r.banner_id}` : null, reserved: RESERVED_SLUGS.has(r.slug) })) }, 200, corsHeaders);
     }
     if (action === 'get') {
       const slug = String(body.slug || '');
