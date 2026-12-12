@@ -12,7 +12,7 @@
 //
 // New slots added from admin.html appear on the site the next time this
 // page's markup is updated to include a matching button; deleting a slot in
-// admin.html hides its chip here (see hideChip below) so removed slots never
+// admin.html takes its chip out of view (see noSessions below) so removed slots never
 // keep showing on the live pages between content updates.
 
 document.addEventListener('DOMContentLoaded', function () {
@@ -39,6 +39,7 @@ document.addEventListener('DOMContentLoaded', function () {
   var WORKER_SEATS_URL = 'https://ash-tabletop-announcements.ash-tabletop.workers.dev/pay/seats';
   var onlineSeats = {};
   var lastData = null;
+  var dataLoaded = false; // true once Firebase has answered, even with no data at all
 
   var chipsByKey = {};
   chips.forEach(function (chip) {
@@ -155,20 +156,20 @@ document.addEventListener('DOMContentLoaded', function () {
     if (window.AshJoined) window.AshJoined.mark(chip);
   }
 
-  function hideChip(chip) {
+  // A campaign with no time slots at all in the admin has nothing to join. Its starting chip only
+  // holds a made-up placeholder time, so it is taken out of view instead of offering that time.
+  function noSessions(chip) {
     chip.disabled = true;
-    chip.dataset.state = 'paused';
-    chip.classList.add('is-full');
-    var seatsEl = chip.querySelector('.session-seats');
-    var subEl = chip.querySelector('.session-sub');
-    var ctaEl = chip.querySelector('.session-chip-cta');
-    if (subEl) subEl.textContent = 'Not currently running';
-    if (ctaEl) ctaEl.textContent = 'Paused';
-    if (seatsEl) seatsEl.textContent = '';
+    chip.dataset.state = 'ended';
+    chip.classList.add('is-full', 'is-full-hidden');
   }
 
   function applyData(data) {
-    if (!data) return;
+    data = data || {};
+    chips.forEach(function (chip) {
+      var c = data[chip.dataset.campaign];
+      if (!c || !c.slots) noSessions(chip);
+    });
     Object.keys(data).forEach(function (campaign) {
       var slots = data[campaign] && data[campaign].slots;
       if (!slots) return;
@@ -183,11 +184,12 @@ document.addEventListener('DOMContentLoaded', function () {
         }
       });
 
-      // A slot deleted in admin.html has no matching Firebase entry anymore.
-      // Hide its chip so removed sessions stop showing on the live page.
+      // A slot deleted in admin.html (or the page's starting placeholder chip, when the campaign has
+      // no group under that name) has no matching Firebase entry. It is taken out of view entirely,
+      // never shown as "Paused" with a time that is not real.
       chips.forEach(function (chip) {
         if (chip.dataset.campaign === campaign && seenChips.indexOf(chip) === -1) {
-          hideChip(chip);
+          noSessions(chip);
         }
       });
     });
@@ -196,6 +198,7 @@ document.addEventListener('DOMContentLoaded', function () {
   try {
     firebase.database().ref('campaigns').on('value', function (snapshot) {
       lastData = snapshot.val();
+      dataLoaded = true;
       applyData(lastData);
     }, function (err) {
       console.error('Could not load live campaign data:', err);
@@ -206,7 +209,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
   fetch(WORKER_SEATS_URL).then(function (r) { return r.json(); }).then(function (d) {
     onlineSeats = (d && d.seats) || {};
-    if (lastData) applyData(lastData);
+    if (dataLoaded) applyData(lastData);
   }).catch(function () { /* the site still shows the manual seat counts */ });
 
   // Each campaign's own price and opening date (ash.html's price-tag on its card, or

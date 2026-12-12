@@ -198,15 +198,17 @@
         var chip = chipFor(id, slot);
         if (chip) applyOne(id, slot, chip);
       });
-      // the starting placeholder chip stands for the default group; if that group does not exist, it goes
-      if (!lastSlots['default']) baseChip.classList.add('is-full-hidden');
+      // A group that is not in the admin any more (or never was, like the starting placeholder chip of a
+      // campaign with no time slots at all) goes; a card left with no chip in view is hidden by style.css.
+      Object.keys(chipsBySlot).forEach(function (id) {
+        if (!lastSlots[id]) { chipsBySlot[id].disabled = true; chipsBySlot[id].classList.add('is-full-hidden'); }
+      });
     }
     onlineSeatsPromise.then(function (seats) { onlineSeats = seats || {}; applyAll(); });
     try {
       firebase.database().ref('campaigns/' + slug + '/slots').on('value', function (snap) {
-        var slots = snap.val();
-        if (!slots) return; // no live schedule yet; the placeholder stays as-is
-        lastSlots = slots;
+        // No time slots at all: nothing to join, so the card goes rather than offer its placeholder time.
+        lastSlots = snap.val() || {};
         applyAll();
       }, function () { /* no live time yet; the placeholder stays as-is */ });
     } catch (e) { /* Firebase not configured yet */ }

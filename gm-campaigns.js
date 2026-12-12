@@ -108,7 +108,8 @@
     }
     var list = el('div', 'session-list');
     Object.keys(c.slots || {}).forEach(function (id) { var chip = sessionChip(c.slots[id], c, id); if (chip) list.appendChild(chip); });
-    if (!list.children.length) list.appendChild(el('p', 'campaign-note', 'No upcoming sessions right now.'));
+    // No time slots at all (or only one-shots that already ran): nothing a visitor could join, so no card.
+    if (!list.children.length) return null;
     body.appendChild(list);
     var more = el('a', 'story-link', 'Read the Full Story');
     more.href = href;
@@ -129,8 +130,8 @@
   var list = fetch(WORKER + '/content/public-list?gm=' + encodeURIComponent(slug)).then(function (r) { return r.ok ? r.json() : null; });
   Promise.all([list, seats]).then(function (res) {
     var cs = (res[0] && res[0].campaigns) || [];
-    if (!cs.length) return;
-    cs.forEach(function (c) { grid.appendChild(card(c)); });
-    section.hidden = false;
+    var shown = 0;
+    cs.forEach(function (c) { var a = card(c); if (a) { grid.appendChild(a); shown++; } });
+    if (shown) section.hidden = false;
   }).catch(function () { /* the page simply has no campaigns section */ });
 })();

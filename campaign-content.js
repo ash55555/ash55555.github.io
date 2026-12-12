@@ -535,6 +535,16 @@
     var min = d.minPlayers || 3;
     var opensLater = d.openMode === 'date' && d.openAt && new Date(d.openAt + 'T00:00:00Z').getTime() > Date.now();
     var gmUnbookable = !!d.gm && !d.bookable;
+    // Not one session a visitor could pick: no time slots at all, or only one-shots that already ran.
+    var noSessions = type !== 'pbp' && !s.groups && !s.full && !s.paused;
+    var sched = document.querySelector('.article-schedule');
+    var noneNote = document.getElementById('book-no-sessions');
+    if (noSessions && sched && !noneNote) {
+      noneNote = el('p', 'campaign-note', 'No sessions are scheduled right now.');
+      noneNote.id = 'book-no-sessions';
+      sched.appendChild(noneNote);
+    }
+    if (noneNote) noneNote.hidden = !noSessions;
 
     var extra = {};
     if (PREVIEW) {
@@ -557,7 +567,8 @@
 
     // Status pill
     var status = '', tone = 'open';
-    if (opensLater) { status = 'Opens ' + new Date(d.openAt + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }); tone = 'soon'; }
+    if (noSessions) { status = 'No sessions scheduled'; tone = 'full'; }
+    else if (opensLater) { status = 'Opens ' + new Date(d.openAt + 'T00:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }); tone = 'soon'; }
     else if (type !== 'pbp' && !gmUnbookable) {
       if (!s.groups && s.full) { status = 'Table full'; tone = 'full'; }
       else if (!s.groups && s.paused) { status = 'Paused for now'; tone = 'full'; }
@@ -609,12 +620,12 @@
     var fine = document.getElementById('book-fine');
     var noJoin = type === 'pbp' || gmUnbookable;
     join.hidden = noJoin;
-    fine.hidden = noJoin;
+    fine.hidden = noJoin || noSessions;
     if (!noJoin) {
       var allFull = !s.groups && s.full;
       var allPaused = !s.groups && !s.full && s.paused;
-      join.disabled = !!(allFull || allPaused);
-      join.textContent = allFull ? 'Table is full' : allPaused ? 'Not running right now' : opensLater ? 'Reserve your seat' : type === 'oneshot' ? 'Join One-Shot' : 'Join Campaign';
+      join.disabled = !!(allFull || allPaused || noSessions);
+      join.textContent = noSessions ? 'No sessions scheduled yet' : allFull ? 'Table is full' : allPaused ? 'Not running right now' : opensLater ? 'Reserve your seat' : type === 'oneshot' ? 'Join One-Shot' : 'Join Campaign';
     }
   }
 
