@@ -107,7 +107,9 @@ export async function handleHome(request, env, corsHeaders) {
   const ashLive = (await env.DB.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(rating),0) AS s FROM reviews WHERE mode=?').bind(mode).first()) || { n: 0, s: 0 };
   const ashCount = ASH_WRITTEN.count + ashLive.n;
   const ash = {
-    slug: 'ash', name: ashData.name || 'Ash', pronouns: ashData.pronouns || 'he/they', avatar: null, you: true,
+    slug: 'ash', name: ashData.name || 'Ash', pronouns: ashData.pronouns || 'he/they',
+    // Same rule as every other Game Master: the picture saved on her profile, as an image address.
+    avatar: ashData.avatar ? `${origin}/gm/avatar?slug=ash` : null, you: true,
     rating: ashCount ? Math.round(((ASH_WRITTEN.sum + ashLive.s) / ashCount) * 10) / 10 : null, reviews: ashCount,
     ...extras(null, ashData, { systems: ['D&D 5e'], languages: ['English'] }),
   };

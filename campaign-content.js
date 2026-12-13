@@ -119,6 +119,14 @@
     if (d.bookable) openSeats(d, opensLater);
   }
 
+  // A Game Master's picture, or their stand-in if they have none or it fails to load: Ash's token
+  // for Ash, the dice for everyone else. Never an empty circle.
+  function setGmPicture(img, src, slug) {
+    var fallback = slug === 'ash' ? '/medie/ash-token.png' : '/medie/d20-icon.png';
+    img.onerror = function () { img.onerror = null; img.src = fallback; };
+    img.src = src || fallback;
+  }
+
   // The owning Game Master's name, picture and star rating (Ash for her own campaigns), from the
   // same numbers the homepage's "Meet the game masters" row already shows, so the small sidebar
   // card here never disagrees with what a visitor just saw there.
@@ -130,7 +138,7 @@
       var nameEl = document.getElementById('gm-card-name');
       if (nameEl) nameEl.textContent = gm.name;
       var avatarEl = document.getElementById('gm-card-avatar');
-      if (avatarEl && gm.avatar) { avatarEl.src = gm.avatar; avatarEl.alt = gm.name; }
+      if (avatarEl) { setGmPicture(avatarEl, gm.avatar, slug); avatarEl.alt = gm.name; }
       var ratingEl = document.getElementById('gm-card-rating');
       if (ratingEl) {
         ratingEl.innerHTML = '';
@@ -323,7 +331,7 @@
     // Head: picture, name, pronouns, rating, Top GM, and Follow on the right.
     var head = el('div', 'gmc-head');
     var img = el('img', 'gmc-avatar');
-    img.src = (gm && gm.avatar) || profile.avatar || '../medie/d20-icon.png';
+    setGmPicture(img, (gm && gm.avatar) || profile.avatar, slug);
     img.alt = name;
     head.appendChild(img);
     var id = el('div', 'gmc-id');
