@@ -450,3 +450,7 @@ CREATE TABLE IF NOT EXISTS gm_applications (
   ip_hash TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_gm_applications_created ON gm_applications(created_at);
+
+-- Two small indexes so the 5-minute Stripe checks read only the charges they need, not every charge ever made.
+CREATE INDEX IF NOT EXISTS charges_stripe_owed ON charges (provider, stripe_kind) WHERE status='paid' AND stripe_recipient_paid_at IS NULL;
+CREATE INDEX IF NOT EXISTS charges_stripe_nofee ON charges (provider) WHERE status='paid' AND payment_id IS NOT NULL AND (stripe_fee_cents IS NULL OR stripe_available_on IS NULL);

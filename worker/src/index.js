@@ -188,6 +188,9 @@ export default {
   // Runs every 5 minutes (see wrangler.toml). Charges players for sessions that
   // have just started. CHARGING_MODE is the kill switch.
   async scheduled(event, env, ctx) {
+    // The review invite check reads every past charge, so it runs only on the first run of each hour.
+    // Every 5 minutes it was most of the database's daily reading allowance on its own.
+    const firstRunOfHour = new Date((event && event.scheduledTime) || Date.now()).getUTCMinutes() < 5;
     ctx.waitUntil(
       runCharges(env, sendEmail)
         .then((r) => console.log('charge run', JSON.stringify(r)))
@@ -195,7 +198,7 @@ export default {
         .then(() => runReminders(env, sendEmail))
         .then((r) => console.log('reminder run', JSON.stringify(r)))
         .catch((err) => console.error('reminder run failed', err && err.message))
-        .then(() => runReviewInvites(env, sendEmail))
+        .then(() => (firstRunOfHour ? runReviewInvites(env, sendEmail) : { skipped: 'checked once an hour' }))
         .then((r) => console.log('review invite run', JSON.stringify(r)))
         .catch((err) => console.error('review invite run failed', err && err.message))
         .then(() => runAgreementReminders(env, sendEmail))

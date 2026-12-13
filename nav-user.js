@@ -156,12 +156,17 @@ var AshNav = (function () {
     }
 
     var poll = null;
-    function refresh() { call(user, 'notifications').then(renderNotifications).catch(function () { /* leave the bell as-is */ }); }
+    var lastAsked = 0;
+    function refresh() { lastAsked = Date.now(); call(user, 'notifications').then(renderNotifications).catch(function () { /* leave the bell as-is */ }); }
+    // Only ask while this tab is in front, so a forgotten tab does not ask every minute all day.
+    function tick() { if (document.visibilityState === 'visible') refresh(); }
+    function cameBack() { if (document.visibilityState === 'visible' && Date.now() - lastAsked > 30000) refresh(); }
 
     call(user, 'get').then(paintAvatar).catch(function () { paintAvatar({ token: 'wizard', name: '', avatarUrl: null }); });
     refresh();
-    poll = setInterval(refresh, 60000);
-    state.set(container, { poll: poll });
+    poll = setInterval(tick, 60000);
+    document.addEventListener('visibilitychange', cameBack);
+    state.set(container, { poll: poll, cameBack: cameBack });
 
     bellBtn.addEventListener('click', function (e) {
       e.stopPropagation();
@@ -193,6 +198,7 @@ var AshNav = (function () {
     if (!container) return;
     var s = state.get(container);
     if (s && s.poll) clearInterval(s.poll);
+    if (s && s.cameBack) document.removeEventListener('visibilitychange', s.cameBack);
     state.delete(container);
     container.hidden = true;
     container.innerHTML = '';

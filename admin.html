@@ -3704,14 +3704,20 @@ window.AshSlots = (function () {
       listEl.appendChild(li);
     });
   }
-  function load() { return call('admin/notifications').then(render).catch(function (err) { listEl.innerHTML = ''; var li = document.createElement('li'); li.className = 'pay-muted'; li.textContent = err.message; listEl.appendChild(li); }); }
+  var lastAsked = 0;
+  function load() { lastAsked = Date.now(); return call('admin/notifications').then(render).catch(function (err) { listEl.innerHTML = ''; var li = document.createElement('li'); li.className = 'pay-muted'; li.textContent = err.message; listEl.appendChild(li); }); }
   document.getElementById('note-read').addEventListener('click', function () { call('admin/notifications/read').then(load); });
   var go = false;
   firebase.auth().onAuthStateChanged(function (user) {
     if (!user || go) return;
     go = true;
     // wait until we know who is signed in, so a Game Master never even asks for Ash's list
-    window.AshRoleReady.then(function () { load(); setInterval(load, 60000); });
+    window.AshRoleReady.then(function () {
+      load();
+      // Only ask while this tab is in front, so a forgotten dashboard does not ask every minute all day.
+      setInterval(function () { if (document.visibilityState === 'visible') load(); }, 60000);
+      document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && Date.now() - lastAsked > 30000) load(); });
+    });
   });
 })();
 </script>

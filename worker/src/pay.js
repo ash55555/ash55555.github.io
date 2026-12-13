@@ -403,7 +403,8 @@ export async function handlePay(request, env, corsHeaders, origin, action, sendE
     const mode = cfg(env).mode;
     // One shared list for Ash: the DM notifications plus any addressed to Ash's own player account.
     // Never anyone else's: other players' notifications stay theirs.
-    const items = (await env.DB.prepare('SELECT id, created_at, kind, game, title, body, read FROM notifications WHERE mode=? AND (uid IS NULL OR uid=?) ORDER BY id DESC LIMIT 40').bind(mode, env.ADMIN_UID).all()).results;
+    // The + before uid makes the database read newest first and stop at 40, not every old notification.
+    const items = (await env.DB.prepare('SELECT id, created_at, kind, game, title, body, read FROM notifications WHERE mode=? AND (+uid IS NULL OR +uid=?) ORDER BY id DESC LIMIT 40').bind(mode, env.ADMIN_UID).all()).results;
     const unread = await env.DB.prepare('SELECT COUNT(*) AS n FROM notifications WHERE mode=? AND (uid IS NULL OR uid=?) AND read=0').bind(mode, env.ADMIN_UID).first();
     return json({ items, unread: unread ? unread.n : 0, emailOn: !!env.ADMIN_NOTIFY_EMAIL }, 200, corsHeaders);
   }

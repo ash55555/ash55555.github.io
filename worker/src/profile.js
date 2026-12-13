@@ -109,8 +109,9 @@ export async function handleProfile(request, env, corsHeaders, origin, action, s
     const isAsh = user.sub === env.ADMIN_UID;
     if (action === 'notifications') {
       const mode = cfg(env).mode;
+      // The + before uid makes the database read newest first and stop at 40, not every old notification.
       const items = isAsh
-        ? (await env.DB.prepare('SELECT id, created_at, kind, game, title, body, read FROM notifications WHERE mode=? AND (uid IS NULL OR uid=?) ORDER BY id DESC LIMIT 40').bind(mode, user.sub).all()).results
+        ? (await env.DB.prepare('SELECT id, created_at, kind, game, title, body, read FROM notifications WHERE mode=? AND (+uid IS NULL OR +uid=?) ORDER BY id DESC LIMIT 40').bind(mode, user.sub).all()).results
         : (await env.DB.prepare('SELECT id, created_at, kind, game, title, body, read FROM notifications WHERE mode=? AND uid=? ORDER BY id DESC LIMIT 20').bind(mode, user.sub).all()).results;
       const unread = isAsh
         ? await env.DB.prepare('SELECT COUNT(*) AS n FROM notifications WHERE mode=? AND (uid IS NULL OR uid=?) AND read=0').bind(mode, user.sub).first()
