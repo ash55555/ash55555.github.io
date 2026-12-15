@@ -7,6 +7,7 @@ import { verifyUser, cfg, notifyPlayer } from './pay.js';
 import { gmGameBookable, listingStatus } from './listing.js';
 import { actorFor, MAX_GM_CAMPAIGNS, MAX_GM_SLOTS, cleanSlot, slotToUtc } from './owner.js';
 import { followersOf } from './follow.js';
+import { readAshSchedule, changeAshSchedule, siteSubscriberEmails } from './ash-schedule.js';
 
 const MAX_BANNER_CHARS = 260000; // a landscape banner, base64 text (~190KB of image)
 const FIELDS = ['title', 'eyebrow', 'hook', 'intro', 'world', 'stakes', 'audience', 'tag'];
@@ -152,6 +153,14 @@ export async function handleContentPublic(request, env, corsHeaders) {
 // needed, and never includes a draft (published=0) campaign.
 export async function handleContentPublicList(request, env, corsHeaders) {
   const url = new URL(request.url);
+  // Ash's own session times, for the public pages (they used to read them live from Firebase).
+  if (url.searchParams.get('schedule') === 'ash') {
+    try {
+      return json({ campaigns: await readAshSchedule(env) }, 200, { 'Cache-Control': 'public, max-age=15', ...corsHeaders });
+    } catch (err) {
+      return json({ error: 'Could not load the schedule.' }, 502, corsHeaders);
+    }
+  }
   // Ash's own pages ask for no one in particular and get only her campaigns. A Game Master's page
   // asks for them by their profile name (?gm=their-slug) and gets only theirs, with their sessions.
   const gmSlug = String(url.searchParams.get('gm') || '');
@@ -229,7 +238,16 @@ export async function handleContentAdmin(request, env, corsHeaders, origin, acti
       await env.DB.prepare('DELETE FROM campaign_content WHERE slug=?').bind(slug).run();
       return json({ ok: true }, 200, corsHeaders);
     }
-    // Sessions for a Game Master's campaign. (Ash's own sessions stay in Firebase, edited as before.)
+    // Ash's own sessions, and the sign-up list for her announcements. Only her account may use these.
+    if (action.startsWith('ash-schedule/') || action === 'subscribers') {
+      if (!actor.isAdmin) return json({ error: 'Not authorized' }, 403, corsHeaders);
+      if (action === 'subscribers') return json({ emails: await siteSubscriberEmails(env) }, 200, corsHeaders);
+      if (action === 'ash-schedule/all') return json({ campaigns: await readAshSchedule(env) }, 200, corsHeaders);
+      const r = await changeAshSchedule(env, action.slice('ash-schedule/'.length), body);
+      if (r.error) return json({ error: r.error }, r.status || 400, corsHeaders);
+      return json({ ok: true, slotId: r.slotId, campaigns: r.campaigns }, 200, corsHeaders);
+    }
+    // Sessions for a Game Master's campaign. (Ash's own sessions use ash-schedule/ above.)
     if (action === 'slots/list' || action === 'slots/save' || action === 'slots/delete') return await slotAction(env, actor, action, body, corsHeaders);
     // Every session of every campaign the caller owns, for the calendar and the players tab.
     if (action === 'slots/all') {

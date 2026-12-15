@@ -205,13 +205,16 @@
       });
     }
     onlineSeatsPromise.then(function (seats) { onlineSeats = seats || {}; applyAll(); });
-    try {
-      firebase.database().ref('campaigns/' + slug + '/slots').on('value', function (snap) {
-        // No time slots at all: nothing to join, so the card goes rather than offer its placeholder time.
-        lastSlots = snap.val() || {};
-        applyAll();
-      }, function () { /* no live time yet; the placeholder stays as-is */ });
-    } catch (e) { /* Firebase not configured yet */ }
+    // Ash's session times, from the site database (they used to be read live from Firebase).
+    // Shared with the other scripts on the page, so it is only asked for once.
+    window.AshSchedule = window.AshSchedule || fetch(WORKER + '/content/public-list?schedule=ash')
+      .then(function (r) { if (!r.ok) throw new Error('schedule ' + r.status); return r.json(); })
+      .then(function (d) { return (d && d.campaigns) || {}; });
+    window.AshSchedule.then(function (all) {
+      // No time slots at all: nothing to join, so the card goes rather than offer its placeholder time.
+      lastSlots = (all[slug] && all[slug].slots) || {};
+      applyAll();
+    }).catch(function () { /* no live time yet; the placeholder stays as-is */ });
   }
 
   document.addEventListener('DOMContentLoaded', function () {

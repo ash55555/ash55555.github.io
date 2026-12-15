@@ -42,13 +42,13 @@ const SESSIONS_SHOWN = 8;
 const GM_ADMIN_ACTIONS = new Set(['admin/session-remove', 'admin/games', 'admin/stats', 'admin/charges', 'admin/roster', 'admin/skip', 'admin/refund', 'admin/retry', 'admin/remove', 'admin/player-price', 'admin/player-seats', 'admin/game-price', 'admin/game-price-cancel', 'admin/start', 'admin/stop']);
 
 // Every game slot on the site is a bookable game. The schedule, seat limit and
-// paused/running state come from the same Firebase list the admin page edits, so
-// a time changed in the admin page changes the charge time too, and a new slot
-// becomes bookable with no code change.
+// paused/running state come from the same list the admin page edits (Ash's
+// schedule, kept by ash-schedule.js), so a time changed in the admin page
+// changes the charge time too, and a new slot becomes bookable with no code change.
 //
-// The PRICE and the MINIMUM players are deliberately NOT read from Firebase.
-// They are fixed here, so nothing in that database can change what anyone pays.
-const FIREBASE_DB = 'https://ash-ttrpg-default-rtdb.firebaseio.com';
+// The PRICE and the MINIMUM players are deliberately NOT read from that list.
+// They are fixed here, so nothing in it can change what anyone pays.
+import { readAshSchedule } from './ash-schedule.js';
 const SESSION_PRICE = 10;
 // Shown everywhere as "how many seats a table needs" (seat counts, the admin
 // roster's "X of Y needed" text) — informational only, not itself a gate on
@@ -75,9 +75,7 @@ let gamesCache = { at: 0, games: null };
 
 export async function loadGames(env, fresh = false) {
   if (!fresh && gamesCache.games && Date.now() - gamesCache.at < 60 * 1000) return gamesCache.games;
-  const res = await fetch(`${FIREBASE_DB}/campaigns.json`);
-  if (!res.ok) throw new Error('Could not load the game schedule.');
-  const data = await res.json();
+  const data = await readAshSchedule(env);
 
   // Every campaign's title (for slugs the site doesn't hard-code), its own price,
   // its own minimum players and whether it opens later all live in campaign_content,

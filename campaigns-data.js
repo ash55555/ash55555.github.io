@@ -195,17 +195,18 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
 
-  try {
-    firebase.database().ref('campaigns').on('value', function (snapshot) {
-      lastData = snapshot.val();
-      dataLoaded = true;
-      applyData(lastData);
-    }, function (err) {
-      console.error('Could not load live campaign data:', err);
-    });
-  } catch (e) {
-    console.error('Firebase not configured yet:', e);
-  }
+  // Ash's session times, from the site database (they used to be read live from Firebase).
+  // Shared with the other scripts on the page, so it is only asked for once.
+  window.AshSchedule = window.AshSchedule || fetch('https://ash-tabletop-announcements.ash-tabletop.workers.dev/content/public-list?schedule=ash')
+    .then(function (r) { if (!r.ok) throw new Error('schedule ' + r.status); return r.json(); })
+    .then(function (d) { return (d && d.campaigns) || {}; });
+  window.AshSchedule.then(function (data) {
+    lastData = data;
+    dataLoaded = true;
+    applyData(lastData);
+  }).catch(function (err) {
+    console.error('Could not load live campaign data:', err);
+  });
 
   fetch(WORKER_SEATS_URL).then(function (r) { return r.json(); }).then(function (d) {
     onlineSeats = (d && d.seats) || {};

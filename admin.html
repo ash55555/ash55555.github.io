@@ -1672,11 +1672,13 @@ window.AshRole = null;
 window.AshRoleReady = new Promise(function (resolve) { window.__resolveRole = resolve; });
 </script>
 <script>
-// Where the weekly sessions of a campaign are kept and changed. Ash's live in Firebase, as always.
-// Another Game Master's live in the site database, saved through the Worker, which only lets them
+// Where the weekly sessions of a campaign are kept and changed. Everything is saved through the Worker
+// into the site database. Ash's sessions keep the same shape they had in Firebase (only her old account
+// may change the Firebase copy). Another Game Master's are their own, and the Worker only lets them
 // touch their own campaigns. Everything else on this page asks this one object, so both work the same.
 window.AshSlots = (function () {
   var BASE = 'https://ash-tabletop-announcements.ash-tabletop.workers.dev/content/admin/slots/';
+  var ASH_BASE = 'https://ash-tabletop-announcements.ash-tabletop.workers.dev/content/admin/ash-schedule/';
   var myTz = (Intl.DateTimeFormat().resolvedOptions().timeZone) || 'UTC';
   function isGm() { var r = window.AshRole; return !!(r && r.isGm && !r.isAdmin); }
   function offMin(tz, date) {
@@ -1695,11 +1697,20 @@ window.AshSlots = (function () {
     var shift = Math.floor(total / 1440), inDay = ((total % 1440) + 1440) % 1440;
     return Object.assign({}, s, { day: (((s.day + shift) % 7) + 7) % 7, hour: Math.floor(inDay / 60), minute: inDay % 60, tz: myTz, filled: 0 });
   }
-  function api(action, extra) {
+  function api(action, extra, base) {
     return firebase.auth().currentUser.getIdToken().then(function (idToken) {
-      return fetch(BASE + action, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ idToken: idToken }, extra || {})) });
+      return fetch((base || BASE) + action, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ idToken: idToken }, extra || {})) });
     }).then(function (res) {
       return res.json().then(function (d) { if (!res.ok) throw new Error(d.error || 'Something went wrong.'); return d; });
+    });
+  }
+  function ashApi(action, extra) { return api(action, extra, ASH_BASE); }
+  // Ash's whole schedule, read again after every change so the page redraws the way it did with Firebase.
+  function loadAsh() {
+    return ashApi('all').then(function (d) {
+      window.AshCampaignsData = d.campaigns || {};
+      if (window.AshOnCampaignsUpdate) window.AshOnCampaignsUpdate();
+      return window.AshCampaignsData;
     });
   }
   // only what a Game Master's session needs; the rest of the form (PayPal fields, GMT+1 labels) is Ash's
@@ -1723,8 +1734,9 @@ window.AshSlots = (function () {
     isGm: isGm,
     zone: function () { return isGm() ? 'your time' : 'GMT+1'; },
     loadAll: loadAll,
+    loadAsh: loadAsh,
     read: function (slug) {
-      if (!isGm()) return firebase.database().ref('campaigns/' + slug + '/slots').once('value').then(function (snap) { return snap.val(); });
+      if (!isGm()) return ashApi('all').then(function (d) { var c = (d.campaigns || {})[slug]; return (c && c.slots) || null; });
       return api('list', { slug: slug }).then(function (d) {
         var slots = {}, any = false;
         Object.keys(d.slots || {}).forEach(function (id) { slots[id] = toLocal(d.slots[id]); any = true; });
@@ -1732,15 +1744,15 @@ window.AshSlots = (function () {
       });
     },
     set: function (slug, slotId, slot) {
-      if (!isGm()) return firebase.database().ref('campaigns/' + slug + '/slots/' + slotId).set(slot);
+      if (!isGm()) return ashApi('set', { slug: slug, slotId: slotId, slot: slot }).then(loadAsh);
       return api('save', { slug: slug, slotId: slotId, slot: shape(slot) }).then(loadAll);
     },
     push: function (slug, slot) {
-      if (!isGm()) return firebase.database().ref('campaigns/' + slug + '/slots').push(slot);
+      if (!isGm()) return ashApi('push', { slug: slug, slot: slot }).then(loadAsh);
       return api('save', { slug: slug, slot: shape(slot) }).then(loadAll);
     },
     remove: function (slug, slotId) {
-      if (!isGm()) return firebase.database().ref('campaigns/' + slug + '/slots/' + slotId).remove();
+      if (!isGm()) return ashApi('remove', { slug: slug, slotId: slotId }).then(loadAsh);
       return api('delete', { slug: slug, slotId: slotId }).then(loadAll);
     }
   };
@@ -1960,11 +1972,9 @@ window.AshSlots = (function () {
   function showDashboard() {
     document.getElementById('login-screen').style.display = 'none';
     document.getElementById('dashboard').style.display = 'block';
-    firebase.database().ref('campaigns').on('value', function (snapshot) {
-      if (window.AshSlots.isGm()) return; // another Game Master reads their own sessions from the database instead
-      window.AshCampaignsData = snapshot.val();
-      window.AshOnCampaignsUpdate();
-    });
+    // Ash's own sessions, from the site database. Another Game Master reads their own through loadAll instead,
+    // and is turned away here (only Ash's account may read hers), which changes nothing on their page.
+    if (!window.AshSlots.isGm()) window.AshSlots.loadAsh().catch(function () {});
   }
 
   document.getElementById('login-btn').addEventListener('click', function () {
@@ -2031,15 +2041,32 @@ window.AshSlots = (function () {
     status.textContent = 'Gathering subscribers…';
     status.className = 'slot-status';
 
-    firebase.database().ref('subscribers').once('value')
-      .then(function (snapshot) {
-        var emails = [];
-        snapshot.forEach(function (child) {
-          var email = child.val() && child.val().email;
-          if (email) emails.push(email);
+    // Everyone with an account, from the site database. Firebase's own list is added too while it can still
+    // be read (only Ash's old account may read it); the same address is never sent to twice.
+    var fromFirebase = firebase.database().ref('subscribers').once('value').then(function (snapshot) {
+      var out = [];
+      snapshot.forEach(function (child) {
+        var email = child.val() && child.val().email;
+        if (email) out.push(email);
+      });
+      return out;
+    }).catch(function () { return []; });
+    var siteError = null;
+    var fromSite = firebase.auth().currentUser.getIdToken().then(function (idToken) {
+      return fetch(ANNOUNCE_WORKER_URL + '/content/admin/subscribers', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken: idToken }) });
+    }).then(function (res) {
+      return res.json().then(function (d) { if (!res.ok) throw new Error(d.error || 'Could not load the sign-up list.'); return d.emails || []; });
+    }).catch(function (err) { siteError = err; return []; });
+
+    Promise.all([fromFirebase, fromSite])
+      .then(function (lists) {
+        var emails = [], seen = {};
+        lists[0].concat(lists[1]).forEach(function (email) {
+          var key = String(email).trim().toLowerCase();
+          if (key && !seen[key]) { seen[key] = true; emails.push(String(email).trim()); }
         });
         if (emails.length === 0) {
-          throw new Error('No subscribers yet — nothing to send.');
+          throw siteError || new Error('No one has signed up yet, so there is nothing to send.');
         }
         status.textContent = 'Sending to ' + emails.length + ' subscriber' + (emails.length === 1 ? '' : 's') + '…';
         return firebase.auth().currentUser.getIdToken().then(function (idToken) {

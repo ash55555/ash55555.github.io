@@ -454,3 +454,11 @@ CREATE INDEX IF NOT EXISTS idx_gm_applications_created ON gm_applications(create
 -- Two small indexes so the 5-minute Stripe checks read only the charges they need, not every charge ever made.
 CREATE INDEX IF NOT EXISTS charges_stripe_owed ON charges (provider, stripe_kind) WHERE status='paid' AND stripe_recipient_paid_at IS NULL;
 CREATE INDEX IF NOT EXISTS charges_stripe_nofee ON charges (provider) WHERE status='paid' AND payment_id IS NOT NULL AND (stripe_fee_cents IS NULL OR stripe_available_on IS NULL);
+
+-- Ash's own session times, in the same shape Firebase kept them (one row, id 'campaigns'). Moved here
+-- because only her old account may change the Firebase copy. See worker/src/ash-schedule.js.
+CREATE TABLE IF NOT EXISTS ash_schedule (
+  id TEXT PRIMARY KEY,
+  data TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);

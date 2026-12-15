@@ -449,9 +449,13 @@
     var grid = document.getElementById('more-games-grid');
     var section = document.getElementById('more-games-section');
     var slug = d.gm || 'ash';
-    // Ash's session times live in Firebase, not in this list, so they are read once to leave out a game with none.
-    var ashSlots = d.gm || typeof firebase === 'undefined' ? Promise.resolve(null)
-      : firebase.database().ref('campaigns').once('value').then(function (s) { return s.val() || {}; }).catch(function () { return null; });
+    // Ash's session times are not in this list, so they are read once to leave out a game with none.
+    if (!d.gm) {
+      window.AshSchedule = window.AshSchedule || fetch(WORKER + '/content/public-list?schedule=ash')
+        .then(function (r) { if (!r.ok) throw new Error('schedule ' + r.status); return r.json(); })
+        .then(function (dd) { return (dd && dd.campaigns) || {}; });
+    }
+    var ashSlots = d.gm ? Promise.resolve(null) : window.AshSchedule.catch(function () { return null; });
     var listed = fetch(WORKER + '/content/public-list?gm=' + encodeURIComponent(slug)).then(function (r) { return r.ok ? r.json() : null; });
     return Promise.all([listed, ashSlots]).then(function (got) {
       var res = got[0], fb = got[1];
