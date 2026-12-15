@@ -15,7 +15,7 @@ routes = [
 
 [vars]
 FIREBASE_PROJECT_ID = "ash-ttrpg"
-ADMIN_UID = "NbAjhOFDShZfjOe6SiYzzMQ42HX2"
+ADMIN_UID = "sbf0DpqvckTZfEESSPrUHTZpAuz1"
 ALLOWED_ORIGIN = "https://ashtabletop.com,http://localhost:5500"
 # The Firebase web key. It is public by design (it is in firebase-init.js too); the Worker uses it
 # only to ask Firebase when a signed-in account was created, to spot brand-new sign-ups.
