@@ -451,6 +451,17 @@ CREATE TABLE IF NOT EXISTS gm_applications (
 );
 CREATE INDEX IF NOT EXISTS idx_gm_applications_created ON gm_applications(created_at);
 
+-- Messages from the site's "Send Ash a Message" form (src/contact.js). emailed is 1 once the copy to Ash's inbox went out.
+CREATE TABLE IF NOT EXISTS contact_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at TEXT NOT NULL,
+  email TEXT NOT NULL,
+  message TEXT NOT NULL,
+  ip_hash TEXT,
+  emailed INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_contact_messages_created ON contact_messages(created_at);
+
 -- Two small indexes so the 5-minute Stripe checks read only the charges they need, not every charge ever made.
 CREATE INDEX IF NOT EXISTS charges_stripe_owed ON charges (provider, stripe_kind) WHERE status='paid' AND stripe_recipient_paid_at IS NULL;
 CREATE INDEX IF NOT EXISTS charges_stripe_nofee ON charges (provider) WHERE status='paid' AND payment_id IS NOT NULL AND (stripe_fee_cents IS NULL OR stripe_available_on IS NULL);

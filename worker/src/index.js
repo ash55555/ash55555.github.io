@@ -26,6 +26,7 @@ import { handleContentAdmin, handleContentPublic, handleContentPublicList, handl
 import { handleFollow } from './follow.js';
 import { handlePbp, handlePbpStatus, runPendingPbp } from './pbp.js';
 import { handleApply } from './apply.js';
+import { handleContact } from './contact.js';
 import { handleSitePage, handleGmAvatar } from './share.js';
 
 const FIREBASE_JWKS_URL =
@@ -81,6 +82,9 @@ export default {
     }
     if (url.pathname.startsWith('/apply/')) {
       return handleApply(request, env, corsHeaders, originOk ? requestOrigin : null, url.pathname.slice('/apply/'.length), sendEmail);
+    }
+    if (url.pathname === '/contact/send') {
+      return handleContact(request, env, corsHeaders, originOk ? requestOrigin : null, sendEmail);
     }
     if (url.pathname.startsWith('/follow/')) {
       return handleFollow(request, env, corsHeaders, originOk ? requestOrigin : null, url.pathname.slice('/follow/'.length));

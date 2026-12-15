@@ -110,12 +110,9 @@ function setupNavToggle() {
   });
 }
 
-// Contact form endpoint (Formspree). The destination inbox lives entirely in
-// that service's own dashboard — never in this file or the HTML — so Ash's
-// address is never present in the site's source. This is her real, already
-// configured form (confirmed live: GETting it returns 405 Method Not
-// Allowed, not 404, meaning the ID exists and just expects POST).
-const CONTACT_FORM_ENDPOINT = 'https://formspree.io/f/xkjnjoba';
+// The message form goes to the site's own server (worker/src/contact.js), which emails Ash.
+// Ash's address lives only there, never in this file or the HTML.
+const CONTACT_FORM_ENDPOINT = 'https://ash-tabletop-announcements.ash-tabletop.workers.dev/contact/send';
 
 // Every "join this game" entry point on the site (session time chips, the old PayPal
 // button) opens the email form: players write to Ash, and once they have talked, Ash
@@ -393,12 +390,6 @@ function setupEmailModal() {
     event.preventDefault();
     const submitBtn = form.querySelector('button[type="submit"]');
 
-    if (CONTACT_FORM_ENDPOINT.includes('REPLACE_WITH')) {
-      status.textContent = "The message form isn't connected right now. Please try again a little later.";
-      status.className = 'modal-status modal-status-error';
-      return;
-    }
-
     submitBtn.disabled = true;
     status.textContent = 'Sending…';
     status.className = 'modal-status';
@@ -406,8 +397,8 @@ function setupEmailModal() {
     try {
       const response = await fetch(CONTACT_FORM_ENDPOINT, {
         method: 'POST',
-        headers: { Accept: 'application/json' },
-        body: new FormData(form),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.fromEntries(new FormData(form))),
       });
 
       if (response.ok) {
@@ -416,7 +407,9 @@ function setupEmailModal() {
         form.reset();
         setTimeout(closeModal, 1800);
       } else {
-        throw new Error('Request failed');
+        const data = await response.json().catch(() => ({}));
+        status.textContent = data.error || 'Something went wrong sending that. Please try again in a moment.';
+        status.className = 'modal-status modal-status-error';
       }
     } catch (err) {
       status.textContent = 'Something went wrong sending that. Please try again in a moment.';
