@@ -173,19 +173,38 @@ p { margin: 0 0 1em; }
   gap: 0.6em;
 }
 
-.brand-avatar {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  object-fit: cover;
-  border: 2px solid var(--purple);
+/* The logo: emblem, the drawn "ASH" letters, and "Tabletop" as real text. */
+.brand-emblem {
+  display: block;
+  width: 73px;
+  height: 56px;
+  margin: -8px 0; /* bigger emblem without a taller header */
 }
 
-.brand-name {
-  font-family: var(--font-display);
-  font-size: 1.25rem;
-  font-weight: 600;
-  color: var(--text);
+.brand-word {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  line-height: 1;
+}
+
+.brand-word img { display: block; width: 102px; height: 22px; }
+
+.brand-word span {
+  width: 102px;
+  font-family: var(--font-body);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.42em;
+  text-indent: 0.42em;
+  text-align: center;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: #b48cff;
+}
+
+@media (max-width: 420px) {
+  .brand-emblem { width: 63px; height: 48px; }
 }
 
 .nav-toggle {
@@ -1171,7 +1190,7 @@ body.modal-open { overflow: hidden; }
 .footer-avatar {
   width: 32px;
   height: 32px;
-  border-radius: 50%;
+  border-radius: 8px;
   object-fit: cover;
 }
 

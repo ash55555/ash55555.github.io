@@ -48,10 +48,9 @@
 }
 
 .sf-logo img {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  border: 2px solid var(--purple);
+  display: block;
+  width: 230px;
+  height: auto;
 }
 
 .sf-tag {

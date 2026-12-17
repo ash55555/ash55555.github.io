@@ -59,7 +59,7 @@
       '<div class="sf-inner">' +
         '<div class="sf-top">' +
           '<div class="sf-brand">' +
-            '<a class="sf-logo" href="' + esc(url('index.html')) + '"><img src="' + esc(url('medie/ash-token.png')) + '" alt="" width="44" height="44" loading="lazy"><span>Ash Tabletop</span></a>' +
+            '<a class="sf-logo" href="' + esc(url('index.html')) + '"><img src="' + esc(url('medie/logo-full.webp')) + '" alt="Ash Tabletop" width="230" height="206" loading="lazy"></a>' +
             '<p class="sf-tag">Paid D&amp;D tables run by real Game Masters. Find your table, save a card once, and only pay for the sessions you play.</p>' +
             '<div class="sf-cta">' +
               '<a class="sf-btn sf-btn-gold" href="' + esc(url('index.html#tables')) + '">Find a game</a>' +
