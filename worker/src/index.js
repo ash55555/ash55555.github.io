@@ -28,6 +28,7 @@ import { handlePbp, handlePbpStatus, runPendingPbp } from './pbp.js';
 import { handleApply } from './apply.js';
 import { handleContact } from './contact.js';
 import { handleSitePage, handleGmAvatar } from './share.js';
+import { brandHeader } from './email-brand.js';
 
 const FIREBASE_JWKS_URL =
   'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
@@ -272,11 +273,10 @@ const FROM_ADDRESS = 'Ash Tabletop <announcements@mail.ashtabletop.com>';
 
 // ---------------------------------------------------------------- email look
 // Every email goes through brandEmail() right before it is sent, so they all
-// share one look: dark page, purple header with the Ash token, gold buttons.
+// share one look: dark page, the logo on top (email-brand.js), gold buttons.
 // It also rewrites colors into the form Gmail keeps (bgcolor attributes and
 // background-color), because Gmail throws away "background:" shorthand and
 // gradients, which made some emails show up plain white.
-const BRAND_LOGO = 'https://ashtabletop.com/medie/ash-token.png';
 
 function gmailSafeColors(html) {
   // Gradients: keep the first color as a solid fill.
@@ -288,15 +288,6 @@ function gmailSafeColors(html) {
     (all, tag, before, s1, col, s2, after) => /\bbgcolor=/.test(before + after) ? all
       : `<${tag} bgcolor="${col}"${before}style="${s1}background-color:${col}${s2}"${after}>`);
   return html;
-}
-
-function brandHeader(label) {
-  return `<tr><td bgcolor="#6b46c1" style="background-color:#6b46c1;padding:22px 28px;">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-      <td valign="middle" width="52"><img src="${BRAND_LOGO}" width="42" height="42" alt="Ash Tabletop" style="display:block;border-radius:50%;border:2px solid #f2b84f;"></td>
-      <td valign="middle" style="font-family:Poppins,'Segoe UI',Arial,sans-serif;font-size:19px;font-weight:700;color:#ffffff;">Ash Tabletop</td>
-      ${label ? `<td valign="middle" align="right" style="font-family:'Segoe UI',Arial,sans-serif;font-size:13px;color:#ece4ff;">${label}</td>` : ''}
-    </tr></table></td></tr>`;
 }
 
 const BRAND_FOOTER = `<tr><td bgcolor="#120b1c" align="center" style="background-color:#120b1c;padding:24px 28px 26px;font-family:'Segoe UI',Arial,sans-serif;">

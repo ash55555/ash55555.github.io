@@ -6,6 +6,7 @@
 
 import { verifyUser, cfg, escapeHtml, notify, notifyPlayer } from './pay.js';
 import { gmStatus } from './gm.js';
+import { brandHeader } from './email-brand.js';
 
 export const REVIEW_AFTER = 1;
 // A review can name at most this many qualities, so a long list of ticks never decides the picture.
@@ -435,13 +436,7 @@ export function reviewInviteEmailHtml({ name, sessions, url, dm }) {
   <div style="display:none;max-height:0;overflow:hidden;color:#120b1c">${escapeHtml(sentence)} How would you rate your experience? It takes about a minute.</div>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#120b1c" style="background-color:#120b1c"><tr><td bgcolor="#120b1c" align="center" style="background-color:#120b1c;padding:24px 12px">
    <table role="presentation" width="560" cellpadding="0" cellspacing="0" bgcolor="#1c1230" style="max-width:560px;width:100%;background-color:#1c1230;border-radius:20px;overflow:hidden;border:1px solid #3a2a5c">
-    <tr><td bgcolor="#6b46c1" style="background-color:#6b46c1;padding:22px 28px">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-        <td valign="middle" width="52"><img src="https://ashtabletop.com/medie/ash-token.png" width="42" height="42" alt="Ash Tabletop" style="display:block;border-radius:50%;border:2px solid #f2b84f"></td>
-        <td valign="middle" style="font-family:Poppins,'Segoe UI',Arial,sans-serif;font-size:19px;font-weight:700;color:#ffffff">Ash Tabletop</td>
-        <td valign="middle" align="right" style="font-size:13px;color:#ece4ff">Your feedback</td>
-      </tr></table>
-    </td></tr>
+    ${brandHeader('Your feedback')}
     <tr><td bgcolor="#1c1230" align="center" style="background-color:#1c1230;padding:32px 32px 8px">
       <img src="${escapeHtml(dmPicture)}" width="72" height="72" alt="${escapeHtml(dmName)}" style="display:block;margin:0 auto 14px;border-radius:50%;border:3px solid #f2b84f">
       <h1 style="margin:0;font-family:Poppins,'Segoe UI',Arial,sans-serif;font-size:25px;line-height:1.25;color:#ffffff">How would you rate your experience with ${escapeHtml(dmName)}?</h1>
