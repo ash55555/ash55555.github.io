@@ -930,6 +930,8 @@ async function mountCardForm(run, lenient) {
   note.textContent = 'Getting your secure card form ready...';
   try {
     const data = await api('setup', { returnQuery: window.location.search, lenient: lenient === true, seats: joinSeats });
+    // Only Whop's form gets its top cropped (see player.css); Stripe's starts with the card number.
+    $('pp-embed').classList.toggle('is-stripe', data.provider === 'stripe');
     if (data.provider === 'stripe') { note.hidden = true; troubleBox.hidden = true; return mountCardFormStripe(data, run); }
     await loadWhopElements();
     if (run !== checkoutRun) return;

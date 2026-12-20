@@ -229,6 +229,9 @@ body.pp-checkout-open main.pp, body.pp-checkout-open .pp-previewbar { display: n
    number must stay short enough to leave that fully visible. */
 #pp-embed > div > div { overflow: hidden; border-radius: 10px; }
 #pp-embed iframe:first-child { margin-top: -138px; clip-path: inset(138px 0 0 0); }
+/* Stripe's card form has no header to hide: its top is the card number itself, so it is shown whole. */
+#pp-embed.is-stripe > div > div { overflow: visible; }
+#pp-embed.is-stripe iframe:first-child { margin-top: 0; clip-path: none; }
 
 /* Popup shown from a game: only the game, no profile (that lives on the member page). */
 body.pp-embed .pp-welcome,
