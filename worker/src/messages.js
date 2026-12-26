@@ -73,14 +73,24 @@ async function emailFor(env, uid) {
   return a && a.email ? a.email : '';
 }
 
-function emailHtml(fromName, text, link) {
-  return `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;color:#241a3d">
-        <p style="margin:0 0 4px;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#9b6dff;font-weight:700">New message</p>
-        <h2 style="margin:0 0 12px">${escapeHtml(fromName)} sent you a message</h2>
-        <p style="line-height:1.55;background:#f6f1ff;border-radius:12px;padding:12px 14px">${escapeHtml(text.length > 280 ? text.slice(0, 280) + '...' : text).replace(/\n/g, '<br>')}</p>
-        <p><a href="${link}" style="display:inline-block;background:#f2b84f;color:#241407;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:700">Open your messages</a></p>
-        <p style="font-size:12px;color:#7a6c99">You can answer from the Messages section on Ash Tabletop. Please do not reply to this email.</p>
-      </div>`;
+// A message email is written like a normal personal email: no logo, no footer, one link. Spam filters
+// treat the big branded design as advertising. data-ash-brand tells brandEmail (index.js) to leave it alone.
+function messageEmail(fromName, text, link) {
+  const short = text.length > 280 ? text.slice(0, 280) + '...' : text;
+  const name = String(fromName).replace(/[^\p{L}\p{N} '-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'A member';
+  return {
+    html: `<div data-ash-brand="1" style="font-family:Arial,sans-serif;font-size:15px;line-height:1.55;color:#222222">
+        <p>${escapeHtml(fromName)} wrote to you on Ash Tabletop:</p>
+        <p>${escapeHtml(short).replace(/\n/g, '<br>')}</p>
+        <p><a href="${link}">Read it and answer here</a></p>
+        <p style="font-size:13px;color:#666666">Please answer on the site. Replies to this email are not read.</p>
+      </div>`,
+    extra: {
+      // Its own address, so messages are not mixed up with the announcements.
+      from: `"${name} on Ash Tabletop" <messages@mail.ashtabletop.com>`,
+      text: `${fromName} wrote to you on Ash Tabletop:\n\n${short}\n\nRead it and answer here: ${link}\n\nPlease answer on the site. Replies to this email are not read.`,
+    },
+  };
 }
 
 export async function handleMessages(request, env, corsHeaders, origin, action, sendEmail, verify = verifyUser) {
@@ -184,7 +194,8 @@ export async function handleMessages(request, env, corsHeaders, origin, action, 
             if (addr) {
               const who = await people(env, self, [me, to]);
               const link = who[to].isGm ? `${SITE}/admin.html#tab=messages` : `${SITE}/profile.html#me-messages`;
-              await sendEmail(env, addr, `New message from ${who[me].name}`, emailHtml(who[me].name, text, link));
+              const mail = messageEmail(who[me].name, text, link);
+              await sendEmail(env, addr, `New message from ${who[me].name}`, mail.html, mail.extra);
               await env.DB.prepare('INSERT INTO message_emails (conv, to_uid, last_at) VALUES (?,?,?) ON CONFLICT(conv, to_uid) DO UPDATE SET last_at=excluded.last_at').bind(conv, to, now).run();
             }
           }
