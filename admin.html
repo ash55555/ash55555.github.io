@@ -205,6 +205,12 @@
   .ag-pill { font-size: .72rem; font-weight: 900; letter-spacing: .06em; text-transform: uppercase; border-radius: 999px; padding: .3em .85em; border: 1px solid; }
   .ag-pill.active { color: #7fd99a; border-color: rgba(127,217,154,.6); background: rgba(127,217,154,.12); }
   .ag-pill.soon { color: var(--gold); border-color: rgba(242,184,79,.6); background: rgba(242,184,79,.12); }
+  .ag-pill.waiting { color: var(--gold); border-color: rgba(242,184,79,.6); background: rgba(242,184,79,.12); }
+  .ag-pill.accepted { color: #7fd99a; border-color: rgba(127,217,154,.6); background: rgba(127,217,154,.12); }
+  .ag-pill.declined { color: #ff9db0; border-color: rgba(255,157,176,.6); background: rgba(255,157,176,.12); }
+  .ag-row.is-waiting { border-color: rgba(242,184,79,.65); }
+  .ag-decide { display: flex; gap: .5em; flex-wrap: wrap; }
+  button.pay-mini.yes, button.pay-mini.yes:hover { background: #7fd99a !important; border-color: #7fd99a !important; color: #0d2415 !important; }
   .ag-pill.expired { color: #ff9db0; border-color: rgba(255,157,176,.6); background: rgba(255,157,176,.12); }
   /* GM applications (owner only) */
   .apl-head { display: flex; align-items: center; justify-content: space-between; gap: .8em; flex-wrap: wrap; margin-bottom: .6em; }
@@ -953,7 +959,7 @@ body.pc-open { overflow: hidden; }
     <div class="me-panel" data-panel="agreements" hidden>
       <div class="pay-box" style="margin-bottom:1.4em;">
         <h2>📜 Game Master Agreements</h2>
-        <p class="note">Send this link to anyone who wants to become a Game Master. When they sign, they and you each get a PDF copy by email, and it is saved here. An agreement lasts one year; to renew, they sign again with the same link.</p>
+        <p class="note">Send this link to anyone who wants to become a Game Master. When they sign, they and you each get a PDF copy by email, and it is saved here. Nobody can run games until you press Accept. An agreement lasts one year; to renew, they sign again with the same link.</p>
         <div class="ag-link-row">
           <input type="text" id="ag-link" readonly value="https://ashtabletop.com/dm-agreement.html">
           <button type="button" class="btn btn-primary" id="ag-copy">Copy link</button>
@@ -970,7 +976,7 @@ body.pc-open { overflow: hidden; }
     <div class="me-panel" data-panel="applications" hidden>
       <div class="pay-box" style="margin-bottom:1.4em;">
         <h2>🧙 Game Master Applications</h2>
-        <p class="note">People who filled in the "Apply to be a Game Master" form. Only you can see this. When someone looks like a good fit, message or email them, then send them the GM Agreement link from the GM Agreements tab.</p>
+        <p class="note">People who filled in the "Apply to be a Game Master" form. Only you can see this. Press Accept and they get an email with the GM Agreement to sign. Once they sign it, their GM Dashboard opens by itself. If you press Not accept, nothing is sent to them.</p>
         <div class="ag-link-row">
           <input type="text" id="apl-link" readonly value="https://ashtabletop.com/apply.html">
           <button type="button" class="btn btn-primary" id="apl-copy">Copy link</button>
@@ -982,6 +988,7 @@ body.pc-open { overflow: hidden; }
           <h2>Applications</h2>
           <div class="apl-filter" id="apl-filter">
             <button type="button" data-view="inbox" aria-pressed="true">Inbox</button>
+            <button type="button" data-view="accepted" aria-pressed="false">Accepted</button>
             <button type="button" data-view="archived" aria-pressed="false">Archived</button>
           </div>
         </div>
@@ -1528,12 +1535,12 @@ body.pc-open { overflow: hidden; }
             <div class="field">
               <label id="cc-price-label">Price per session</label>
               <div class="cc-money"><span>$</span><input type="number" id="cc-f-price" min="5" step="1" placeholder="10"><span class="cc-money-unit">USD</span></div>
-              <p class="cc-hint" id="cc-price-hint">$5 minimum, no maximum. Leave blank for the site default, $10.</p>
+              <p class="cc-hint" id="cc-price-hint">$5 minimum, no maximum. Leave blank for the site default, $10. A new price starts with the first session at least 24 hours away, and booked players get an email.</p>
             </div>
             <div class="field" id="cc-minplayers-field">
               <label>Minimum players</label>
               <input type="number" id="cc-f-minplayers" min="1" max="20" placeholder="3">
-              <p class="cc-hint">Shown as "X needed to start." Leave blank for the site default, 3.</p>
+              <p class="cc-hint">If fewer players than this are playing a session, nobody is charged for it. Leave blank for no set minimum: the page then says 3 needed, but whoever plays is charged.</p>
             </div>
           </div>
         </div>
@@ -2617,8 +2624,8 @@ window.AshSlots = (function () {
       box.setAttribute('aria-label', 'Change price for ' + pname(p));
       box.append(el('h3', null, 'Change price for ' + pname(p)));
       box.append(el('p', 'pm-lead', seats > 1
-        ? 'This is the total they are charged for each session, across all ' + seats + ' seats they hold, starting with the next one. Anything already charged stays as it is, and nobody else in the game is affected.'
-        : 'This is what they are charged for each session they play, starting with the next one. Anything already charged stays as it is, and nobody else in the game is affected.'));
+        ? 'This is the total they are charged for each session, across all ' + seats + ' seats they hold, starting with the next one. They get an email about it. It can only change at least 24 hours before their next session. Nobody else in the game is affected.'
+        : 'This is what they are charged for each session they play, starting with the next one. They get an email about it. It can only change at least 24 hours before their next session. Nobody else in the game is affected.'));
 
       var money$ = el('div', 'pm-money');
       var input = document.createElement('input');
@@ -2779,13 +2786,12 @@ window.AshSlots = (function () {
           item.append(rm);
         }
         var n = data.playing ? data.playing[sts] : null;
-        // game.min (3) is just the usual target shown here, not the real
-        // charge gate anymore: once a game is started, any real player in
-        // the session gets charged. Only truly empty ("0 playing") means
-        // no charge.
+        // The minimum set for this campaign decides whether anyone is charged. With none set, whoever plays is
+        // charged, and game.min (3) is only the usual target.
         if (n != null) {
           if (n === 0) item.append(el('span', 'rb-count none', 'Nobody playing. No charge.'));
           else if (n >= data.game.min) item.append(el('span', 'rb-count', n + ' playing'));
+          else if (n < (data.game.chargeMin || 1)) item.append(el('span', 'rb-count', n + ' playing (under your minimum of ' + data.game.chargeMin + ', nobody is charged)'));
           else item.append(el('span', 'rb-count', n + ' playing (under the usual ' + data.game.min + ', still charges)'));
         }
         item.addEventListener('click', function () { selectedTs = sts; renderBoard(data); });
@@ -2896,20 +2902,22 @@ window.AshSlots = (function () {
       card.append(main, go);
       host.append(card);
 
-      if (pr.pending) {
+      (pr.waiting || (pr.pending ? [pr.pending] : [])).forEach(function (change) {
         var pend = el('div', 'gp-pending');
         var txt = el('div', 'gp-pending-text');
-        txt.append(el('strong', null, 'Changing to ' + money(pr.pending.price) + ' starting ' + sessionLabel(pr.pending.from)));
-        txt.append(el('span', 'pay-muted', 'Players with their own price are not affected.'));
+        txt.append(el('strong', null, 'Changing to ' + money(change.price) + ' starting ' + sessionLabel(change.from)));
+        txt.append(el('span', 'pay-muted', 'Players with their own price are not affected.' + (change.locked ? ' That session is less than 24 hours away, so this can no longer be cancelled.' : '')));
+        pend.append(txt);
+        host.append(pend);
+        if (change.locked) return;
         var cancel = el('button', 'pay-mini', 'Cancel this change');
         cancel.type = 'button';
         cancel.addEventListener('click', function () {
-          if (!confirm('Cancel the change to ' + money(pr.pending.price) + '? The price stays ' + money(pr.price) + '.')) return;
-          act(function () { return call('admin/game-price-cancel', { from: pr.pending.from }); });
+          if (!confirm('Cancel the change to ' + money(change.price) + '? The price stays as it was, and your players get an email saying so.')) return;
+          act(function () { return call('admin/game-price-cancel', { from: change.from }); });
         });
-        pend.append(txt, cancel);
-        host.append(pend);
-      }
+        pend.append(cancel);
+      });
     }
 
     function openGamePrice(data) {
@@ -2945,15 +2953,21 @@ window.AshSlots = (function () {
       });
       box.append(chips);
 
-      var sessions = (data.sessions || []).slice(0, 5);
+      // A price can only change at least 24 hours before a session (the server checks this too).
+      var soon = Date.now() + 24 * 3600 * 1000;
+      var all = data.sessions || [];
+      var sessions = players.length ? all.filter(function (ts) { return new Date(ts).getTime() >= soon; }).slice(0, 5) : [];
+      var locked = players.length ? all.filter(function (ts) { return new Date(ts).getTime() < soon; }) : [];
       var startField = el('label', 'pm-field');
       startField.append(el('span', null, 'Starts with'));
       var sel = document.createElement('select');
-      var first = document.createElement('option');
-      first.value = 'now';
-      first.textContent = 'Right away (the next session)' + (sessions[0] ? ' · ' + sessionLabel(sessions[0]) : '');
-      sel.append(first);
-      sessions.slice(1).forEach(function (ts) {
+      if (!players.length) {
+        var first = document.createElement('option');
+        first.value = 'now';
+        first.textContent = 'Right away';
+        sel.append(first);
+      }
+      sessions.forEach(function (ts) {
         var o = document.createElement('option');
         o.value = ts;
         o.textContent = sessionLabel(ts);
@@ -2961,6 +2975,9 @@ window.AshSlots = (function () {
       });
       startField.append(sel);
       box.append(startField);
+      var tooLate = players.length && !sessions.length;
+      if (tooLate) startField.hidden = true;
+      if (locked.length) box.append(el('p', 'pm-note', 'The session on ' + sessionLabel(locked[0]) + ' is less than 24 hours away' + (new Date(locked[0]) < new Date() ? ' (or already started)' : '') + ', so its price can no longer change.' + (tooLate ? ' There is no later session to change.' : '')));
 
       var hint = el('p', 'pm-hint');
       var err = el('p', 'slot-status error');
@@ -2990,7 +3007,7 @@ window.AshSlots = (function () {
         if (v === cur) hint.textContent = 'That is the price now.';
         else if (v < cur) hint.textContent = money(cur - v) + ' less than the current ' + money(cur) + ' per session.';
         else hint.textContent = money(v - cur) + ' more than the current ' + money(cur) + ' per session.';
-        go.disabled = v === cur;
+        go.disabled = v === cur || tooLate;
       }
       minus.addEventListener('click', function () { var v = value() == null ? cur : value(); input.value = String(Math.max(5, v - 1)); refresh(); });
       plus.addEventListener('click', function () { var v = value() == null ? cur : value(); input.value = String(v + 1); refresh(); });
@@ -3031,7 +3048,7 @@ window.AshSlots = (function () {
       bar.className = 'pay-gamebar' + (data.running ? ' running' : '');
       var stateText = el('strong', null, data.running ? 'Billing is ON for this game' : 'Billing has NOT started for this game');
       var explain = el('span', 'pay-muted', data.running
-        ? 'Players are charged ' + money(data.game.price) + ' one hour after the start of each session, as long as someone is actually playing it (the usual target is ' + data.game.min + ', but it still charges below that). Started ' + day(data.startedAt) + '.'
+        ? 'Players are charged ' + money(data.game.price) + ' one hour after the start of each session, ' + (data.game.chargeMin > 1 ? 'as long as at least ' + data.game.chargeMin + ' are playing (your minimum). Below that, nobody is charged. Started ' : 'as long as someone is playing it. Started ') + day(data.startedAt) + '.'
         : 'Nobody is charged yet, even if the table is full. Click Start game when you are ready, however many players you have. Only sessions after that moment are charged.');
       var goBtn = el('button', 'pay-go' + (data.running ? ' stop' : ''), data.running ? 'Pause billing' : 'Start game');
       goBtn.type = 'button';
@@ -4247,7 +4264,7 @@ window.AshSlots = (function () {
     document.getElementById('cc-price-label').textContent = isPbp ? 'Price to join' : 'Price per session';
     document.getElementById('cc-price-hint').textContent = isPbp
       ? '$5 minimum, no maximum. Paid once, when a player joins — never billed again.'
-      : '$5 minimum, no maximum. Leave blank for the site default, $10.';
+      : '$5 minimum, no maximum. Leave blank for the site default, $10. A new price starts with the first session at least 24 hours away, and booked players get an email.';
     document.getElementById('cc-pbp-members-box').hidden = !isPbp || !current;
     if (isPbp && current) loadPbpMembers(current);
   }
@@ -5071,8 +5088,11 @@ window.AshSlots = (function () {
         status.textContent = '';
         list.innerHTML = '';
         if (!d.agreements.length) { var p = document.createElement('p'); p.className = 'pay-muted'; p.textContent = 'Nobody has signed yet. Send them the link above.'; list.appendChild(p); return; }
+        // Anyone waiting for an answer comes first.
+        d.agreements.sort(function (x, y) { return (y.approval === 'waiting') - (x.approval === 'waiting'); });
         d.agreements.forEach(function (a) {
-          var row = document.createElement('div'); row.className = 'ag-row';
+          var undecided = a.approval && a.approval !== 'accepted';
+          var row = document.createElement('div'); row.className = 'ag-row' + (a.approval === 'waiting' ? ' is-waiting' : '');
           var who = document.createElement('div'); who.className = 'ag-row-who';
           var b = document.createElement('b'); b.textContent = a.name;
           var s = document.createElement('span'); s.textContent = a.email;
@@ -5082,11 +5102,30 @@ window.AshSlots = (function () {
           var bs = dates.querySelectorAll('b'); bs[0].textContent = longDate(a.signedAt); bs[1].textContent = longDate(a.expiresAt);
           var pill = document.createElement('span'); pill.className = 'ag-pill ' + a.status;
           pill.textContent = a.status === 'expired' ? 'Expired' : a.status === 'soon' ? 'Expires in ' + a.daysLeft + ' days' : 'Active';
+          if (undecided && a.status !== 'expired') { pill.className = 'ag-pill ' + a.approval; pill.textContent = a.approval === 'waiting' ? 'Waiting for you' : 'Not accepted'; }
           var pdf = document.createElement('a'); pdf.className = 'pay-mini'; pdf.href = a.pdf; pdf.target = '_blank'; pdf.rel = 'noopener'; pdf.textContent = 'PDF';
           row.append(who, dates, pill, pdf);
+          if (undecided && a.status !== 'expired') {
+            var box = document.createElement('div'); box.className = 'ag-decide';
+            [[true, 'Accept'], [false, 'Not accept']].forEach(function (o) {
+              if (!o[0] && a.approval === 'declined') return;
+              var b = document.createElement('button'); b.type = 'button'; b.className = 'pay-mini' + (o[0] ? ' yes' : ''); b.textContent = o[1];
+              b.addEventListener('click', function () { decide(a.id, o[0], box); });
+              box.appendChild(b);
+            });
+            row.appendChild(box);
+          }
           list.appendChild(row);
         });
       }).catch(function (err) { status.textContent = err.message; status.className = 'slot-status error'; });
+  }
+  function decide(id, accept, box) {
+    var status = document.getElementById('ag-list-status');
+    box.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+    firebase.auth().currentUser.getIdToken().then(function (idToken) {
+      return fetch(URL_BASE + 'admin/decide', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken: idToken, id: id, accept: accept }) });
+    }).then(function (r) { return r.json().then(function (d) { if (!r.ok) throw new Error(d.error || 'Could not save.'); load(); }); })
+      .catch(function (err) { status.textContent = err.message; status.className = 'slot-status error'; box.querySelectorAll('button').forEach(function (b) { b.disabled = false; }); });
   }
   document.getElementById('ag-copy').addEventListener('click', function () {
     var input = document.getElementById('ag-link');
@@ -5150,6 +5189,8 @@ window.AshSlots = (function () {
     var tags = el('div', 'apl-tags');
     if (a.wasNew) tags.appendChild(el('span', 'ag-pill new', 'New'));
     if (a.status === 'archived') tags.appendChild(el('span', 'ag-pill archived', 'Archived'));
+    if (a.status === 'accepted') tags.appendChild(el('span', 'ag-pill accepted', 'Accepted'));
+    if (a.status === 'declined') tags.appendChild(el('span', 'ag-pill declined', 'Not accepted'));
     if (a.hasAccount) tags.appendChild(el('span', 'ag-pill acct', 'Has an account'));
     tags.appendChild(el('span', 'apl-date', longDate(a.createdAt)));
     top.append(who, tags);
@@ -5177,6 +5218,22 @@ window.AshSlots = (function () {
     }
 
     var act = el('div', 'apl-actions');
+    [[true, 'Accept'], [false, 'Not accept']].forEach(function (o) {
+      if (a.status === 'accepted' || (!o[0] && a.status === 'declined')) return;
+      var b = el('button', 'pay-mini' + (o[0] ? ' yes' : ''), o[1]);
+      b.type = 'button';
+      b.addEventListener('click', function () {
+        b.disabled = true;
+        call('admin/decide', { id: a.id, accept: o[0] }).then(function (d) {
+          a.status = d.status; a.wasNew = false; render();
+          statusEl.className = 'slot-status' + (o[0] && d.emailed === false ? ' error' : '');
+          statusEl.textContent = !o[0] ? a.name + ' was not accepted. Nothing was sent to them.'
+            : d.emailed === false ? a.name + ' is accepted, but the email did not go out. Please send them the agreement link yourself.'
+            : a.name + ' is accepted. They got an email with the agreement to sign.';
+        }).catch(function (err) { b.disabled = false; statusEl.textContent = err.message; statusEl.className = 'slot-status error'; });
+      });
+      act.appendChild(b);
+    });
     if (a.hasAccount && a.uid) {
       var msg = el('button', 'pay-mini', 'Message on the site');
       msg.type = 'button';
@@ -5194,30 +5251,33 @@ window.AshSlots = (function () {
       setTimeout(function () { copy.textContent = 'Copy email'; }, 1600);
     });
     act.appendChild(copy);
-    var arch = el('button', 'pay-mini', a.status === 'archived' ? 'Move back to inbox' : 'Archive');
+    var arch = el('button', 'pay-mini', a.status === 'archived' || a.status === 'declined' ? 'Move back to inbox' : 'Archive');
     arch.type = 'button';
     arch.addEventListener('click', function () {
-      var to = a.status === 'archived' ? 'read' : 'archived';
+      var to = a.status === 'archived' || a.status === 'declined' ? 'read' : 'archived';
       arch.disabled = true;
       call('admin/status', { id: a.id, status: to }).then(function () {
         a.status = to; a.wasNew = false; render();
       }).catch(function (err) { arch.disabled = false; statusEl.textContent = err.message; statusEl.className = 'slot-status error'; });
     });
-    act.appendChild(arch);
+    if (a.status !== 'accepted') act.appendChild(arch);
     c.appendChild(act);
     return c;
   }
 
   function render() {
     listEl.innerHTML = '';
-    var shown = apps.filter(function (a) { return view === 'archived' ? a.status === 'archived' : a.status !== 'archived'; });
-    var inboxN = apps.filter(function (a) { return a.status !== 'archived'; }).length;
-    var archN = apps.length - inboxN;
+    function where(a) { return a.status === 'accepted' ? 'accepted' : a.status === 'archived' || a.status === 'declined' ? 'archived' : 'inbox'; }
+    function count(v) { return apps.filter(function (a) { return where(a) === v; }).length; }
+    var shown = apps.filter(function (a) { return where(a) === view; });
+    var inboxN = count('inbox'), archN = count('archived'), accN = count('accepted');
+    panel.querySelector('[data-view="accepted"]').textContent = 'Accepted' + (accN ? ' (' + accN + ')' : '');
     panel.querySelector('[data-view="inbox"]').textContent = 'Inbox' + (inboxN ? ' (' + inboxN + ')' : '');
     panel.querySelector('[data-view="archived"]').textContent = 'Archived' + (archN ? ' (' + archN + ')' : '');
     if (!shown.length) {
       listEl.appendChild(el('p', 'apl-empty', view === 'archived'
         ? 'Nothing archived.'
+        : view === 'accepted' ? 'Nobody accepted yet.'
         : 'No applications yet. Share the link above, or point people to "Run games with us" at the bottom of every page.'));
       return;
     }

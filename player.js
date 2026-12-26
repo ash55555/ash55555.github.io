@@ -410,8 +410,10 @@ function renderGame() {
   $('pp-billing-modal').innerHTML = billing;
   const real = realControls() && serverState && serverState.joined;
   const rows = real
-    ? serverState.sessions.map((s) => ({ d: new Date(s.ts), ts: s.ts, skipped: s.skipped, canChange: s.canChange, by: s.skippedBy }))
+    ? serverState.sessions.map((s) => ({ d: new Date(s.ts), ts: s.ts, skipped: s.skipped, canChange: s.canChange, by: s.skippedBy, price: s.price }))
     : sessions.map((d, i) => ({ d, ts: null, skipped: skippedIdx.has(i), canChange: preview, by: null }));
+  // Each session has its own price: a price change only starts with a certain session.
+  const rowTot = (r) => (typeof r.price === 'number' ? Math.round(r.price * seatCount() * 100) / 100 : tot());
   const nextCharged = rows.find((r) => !r.skipped);
   const sessionDate = real ? (nextCharged ? nextCharged.d : null) : (view === 'skipped' ? sessions[1] : next);
   const chargeDate = sessionDate ? afterHour(sessionDate) : null;
@@ -442,7 +444,7 @@ function renderGame() {
     li.className = 'pp-session' + (skipped ? ' skipped' : '');
     const info = document.createElement('div');
     info.innerHTML = '<span class="pp-session-when">' + fmtDay(d) + ' · ' + fmtTime(d) + '</span>' +
-      '<span class="pp-session-note">' + (skipped ? (row.by === 'admin' ? "Skipped by " + escapeHtml(dmName) + ". You won't be charged this week." : "Skipped. You won't be charged this week.") : 'You are playing' + (seatCount() > 1 ? ' with ' + seatCount() + ' seats' : '') + '. $' + tot() + ' USD will be charged.') + '</span>';
+      '<span class="pp-session-note">' + (skipped ? (row.by === 'admin' ? "Skipped by " + escapeHtml(dmName) + ". You won't be charged this week." : "Skipped. You won't be charged this week.") : 'You are playing' + (seatCount() > 1 ? ' with ' + seatCount() + ' seats' : '') + '. $' + rowTot(row) + ' USD will be charged.') + '</span>';
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'btn btn-ghost btn-small';

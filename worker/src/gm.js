@@ -45,8 +45,24 @@ function picture(v, max) {
   return /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(s) && s.length <= max ? s : '';
 }
 
+// Signing the agreement is not enough: Ash accepts each person first. Two cases need no second look, and are
+// accepted here: someone renewing who Ash accepted before, and someone whose application Ash already accepted
+// (matched by their account, or by their email only when that email is verified).
+export async function acceptIfKnown(env, uid, user) {
+  const waiting = await env.DB.prepare("SELECT 1 AS x FROM dm_agreements WHERE uid=? AND approval='waiting' LIMIT 1").bind(uid).first();
+  if (!waiting) return false;
+  let known = await env.DB.prepare("SELECT 1 AS x FROM dm_agreements WHERE uid=? AND approval='accepted' LIMIT 1").bind(uid).first();
+  if (!known) known = await env.DB.prepare("SELECT 1 AS x FROM gm_applications WHERE uid=? AND status='accepted' LIMIT 1").bind(uid).first();
+  if (!known && user && user.email_verified === true && user.email) {
+    known = await env.DB.prepare("SELECT 1 AS x FROM gm_applications WHERE email=? AND status='accepted' LIMIT 1").bind(String(user.email).toLowerCase()).first();
+  }
+  if (!known) return false;
+  await env.DB.prepare("UPDATE dm_agreements SET approval='accepted' WHERE uid=? AND approval='waiting'").bind(uid).run();
+  return true;
+}
+
 // Who is a Game Master: Ash herself, anyone listed in GM_UIDS, and anyone who signed the Game Master
-// Agreement and linked their account to it, for as long as that agreement has not expired.
+// Agreement, linked their account to it and was accepted by Ash, for as long as that agreement has not expired.
 //
 // Pass the signed-in user's token details as the third argument and an account whose email is VERIFIED
 // (for example a Google sign-in) is linked automatically to an unlinked agreement signed with that same email.
@@ -56,12 +72,14 @@ export async function gmStatus(env, uid, user) {
   if (uid === env.ADMIN_UID) return { isGm: true, isAdmin: true };
   if (String(env.GM_UIDS || '').split(',').map((x) => x.trim()).filter(Boolean).includes(uid)) return { isGm: true, isAdmin: false };
   const nowIso = new Date().toISOString();
-  let row = await env.DB.prepare('SELECT 1 AS x FROM dm_agreements WHERE uid=? AND expires_at > ? LIMIT 1').bind(uid, nowIso).first();
+  const active = () => env.DB.prepare("SELECT 1 AS x FROM dm_agreements WHERE uid=? AND approval='accepted' AND expires_at > ? LIMIT 1").bind(uid, nowIso).first();
+  let row = await active();
   if (!row && user && user.email_verified === true && user.email) {
     const email = String(user.email).toLowerCase();
-    const res = await env.DB.prepare('UPDATE dm_agreements SET uid=? WHERE email=? AND uid IS NULL AND expires_at > ?').bind(uid, email, nowIso).run();
-    if (res.meta && res.meta.changes > 0) row = { x: 1 };
+    await env.DB.prepare('UPDATE dm_agreements SET uid=? WHERE email=? AND uid IS NULL AND expires_at > ?').bind(uid, email, nowIso).run();
   }
+  if (!row && await acceptIfKnown(env, uid, user)) row = await active();
+  if (!row) row = await active();
   return { isGm: !!row, isAdmin: false };
 }
 

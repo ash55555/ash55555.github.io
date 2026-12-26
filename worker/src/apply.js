@@ -4,7 +4,7 @@
 // answer them in the site's own Messages instead of from her personal email. Only Ash (ADMIN_UID)
 // can read them, in the Applications tab of admin.html.
 
-import { verifyUser, cfg, notify } from './pay.js';
+import { verifyUser, cfg, notify, notifyPlayer, escapeHtml } from './pay.js';
 
 const EXPERIENCE = ['Less than a year', '1 to 2 years', '3 to 5 years', '6 to 10 years', 'More than 10 years'];
 const PAID = ['Yes, regularly', 'A few times', 'Not yet'];
@@ -122,6 +122,27 @@ export async function handleApply(request, env, corsHeaders, origin, action, sen
   if (action === 'admin/list') {
     const rows = (await env.DB.prepare('SELECT * FROM gm_applications ORDER BY created_at DESC LIMIT 300').all()).results;
     return json({ applications: rows.map(view) }, 200, corsHeaders);
+  }
+
+  // Ash's answer. Accepted: they get an email with the agreement to sign, and once they sign it they are let
+  // in by themselves (see acceptIfKnown in gm.js). Not accepted: nothing is sent, so Ash can write in their own words.
+  if (action === 'admin/decide') {
+    if (typeof body.accept !== 'boolean') return json({ error: 'Accept or not?' }, 400, corsHeaders);
+    const row = await env.DB.prepare('SELECT id, name, email, uid, status FROM gm_applications WHERE id=?').bind(String(body.id || '')).first();
+    if (!row) return json({ error: 'That application could not be found.' }, 404, corsHeaders);
+    const to = body.accept ? 'accepted' : 'declined';
+    const res = await env.DB.prepare('UPDATE gm_applications SET status=? WHERE id=? AND status<>?').bind(to, row.id, to).run();
+    if (body.accept && res.meta && res.meta.changes === 1) {
+      if (row.uid) await notifyPlayer(env, cfg(env).mode, row.uid, 'gm_accepted', null, 'Your Game Master application was accepted', 'Check your email for the agreement to sign. After that, your GM Dashboard opens.');
+      if (sendEmail) {
+        try {
+          await sendEmail(env, row.email, 'Your Game Master application was accepted', `<h2 style="margin:0 0 12px">Good news, ${escapeHtml(row.name)}!</h2>
+            <p style="line-height:1.55">Ash would love to have you as a Game Master on Ash Tabletop. One step is left: read and sign the Game Master Agreement${row.uid ? ', signed in with the account you applied with' : ' using this same email address'}.</p>
+            <p><a href="https://ashtabletop.com/dm-agreement.html" style="display:inline-block;background:#f2b84f;color:#241407;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:700">Read and sign the agreement</a></p>`);
+        } catch (err) { console.error('application accepted email failed', err && err.message); return json({ ok: true, status: to, emailed: false }, 200, corsHeaders); }
+      }
+    }
+    return json({ ok: true, status: to, emailed: body.accept }, 200, corsHeaders);
   }
 
   // new -> read once Ash has looked at the list; read <-> archived from the buttons on each one.

@@ -2,7 +2,7 @@
 // a short, friendly reminder with the game and the time in their own time zone.
 // Ash gets one summary email per session (who is playing, who skipped, billing).
 
-import { loadGames, cfg, upcomingFor, iso, gameState, playingCount, escapeHtml, notify, when } from './pay.js';
+import { loadGames, cfg, upcomingFor, iso, gameState, playingCount, escapeHtml, notify, when, gameAt, playerGame } from './pay.js';
 
 const HOUR_MS = 60 * 60 * 1000;
 const LEAD_MS = 24 * HOUR_MS;
@@ -98,14 +98,15 @@ export async function runReminders(env, sendEmail) {
     const ts = iso(next);
 
     const players = (await env.DB.prepare(
-      `SELECT p.uid, p.email, p.name AS pname, p.joined_at, pr.name, pr.tz
+      `SELECT p.uid, p.email, p.name AS pname, p.joined_at, p.price_override, p.seats, pr.name, pr.tz
        FROM players p LEFT JOIN profiles pr ON pr.uid = p.uid
        WHERE p.mode=? AND p.game=? AND p.status='active'`).bind(mode, key).all()).results;
     const skips = new Set((await env.DB.prepare('SELECT uid FROM skips WHERE mode=? AND game=? AND session_ts=?').bind(mode, key, ts).all()).results.map((r) => r.uid));
     const gs = await gameState(env, mode, key);
     const playing = await playingCount(env, mode, key, game, ts);
     const billed = gs.running && gs.startedAt && ts > gs.startedAt;
-    const enough = playing >= game.min;
+    const enough = playing >= game.chargeMin;
+    const priced = gameAt(game, ts); // what this very session costs
     const openSeats = Math.max(0, (game.max || 0) - (game.legacyFilled || 0) - players.length);
     // First names only for the player emails, never an email address.
     const shownName = (p) => String(p.name || p.pname || '').trim();
@@ -121,7 +122,7 @@ export async function runReminders(env, sendEmail) {
       if (!claim.meta || claim.meta.changes !== 1) continue;
       try {
         await sendEmail(env, p.email, `Reminder: ${game.title} is in 24 hours`,
-          playerEmail({ name: p.name || p.pname, game, ts, tz: p.tz, msLeft, openSeats,
+          playerEmail({ name: p.name || p.pname, game: playerGame(priced, p), ts, tz: p.tz, msLeft, openSeats,
             others: playingForEmail.filter((o) => o.uid !== p.uid).map(shownName).filter(Boolean) }));
         report.players++;
       } catch (err) { console.error('reminder email failed', p.email, err && err.message); }
@@ -135,7 +136,7 @@ export async function runReminders(env, sendEmail) {
         `${w.day} at ${w.time}.\n` +
         `Playing (${playingNames.length} booked online${game.legacyFilled ? ` + ${game.legacyFilled} on PayPal` : ''}): ${playingNames.join(', ') || 'nobody booked online'}.\n` +
         (skippedNames.length ? `Skipping: ${skippedNames.join(', ')}.\n` : '') +
-        (billed ? (enough ? `Billing is on: $${game.price} each, one hour after it starts.` : `Billing is on, but only ${playing} are playing and ${game.min} are needed, so nobody will be charged.`) : `Billing has not been started for this game.`));
+        (billed ? (enough ? `Billing is on: $${priced.price} each, one hour after it starts.` : `Billing is on, but only ${playing} ${playing === 1 ? 'is' : 'are'} playing and your minimum is ${game.chargeMin}, so nobody will be charged.`) : `Billing has not been started for this game.`));
       report.admin++;
     }
   }

@@ -127,7 +127,7 @@ export default {
       return handleContentPublic(request, env, corsHeaders);
     }
     if (url.pathname.startsWith('/content/admin/')) {
-      return handleContentAdmin(request, env, corsHeaders, originOk ? requestOrigin : null, url.pathname.slice('/content/admin/'.length));
+      return handleContentAdmin(request, env, corsHeaders, originOk ? requestOrigin : null, url.pathname.slice('/content/admin/'.length), sendEmail);
     }
     if (url.pathname === '/pay/roster' && request.method === 'GET') {
       return handleRoster(request, env, corsHeaders);

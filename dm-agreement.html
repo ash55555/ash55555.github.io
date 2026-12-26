@@ -57,7 +57,7 @@
 
   <section class="ag-card ag-done" id="ag-done" hidden>
     <div class="ag-check-big">&#10003;</div>
-    <h1>You're signed. Welcome!</h1>
+    <h1 id="ag-done-title">You're signed. Thank you!</h1>
     <p id="ag-done-text"></p>
     <div class="ag-term">
       <div><span>Signed on</span><b id="ag-done-signed"></b></div>
@@ -66,6 +66,12 @@
     <p class="ag-help" id="ag-done-mail"></p>
     <div class="ag-done-btns">
       <a class="btn btn-primary" id="ag-pdf" href="#" target="_blank" rel="noopener">Download my PDF</a>
+    </div>
+
+    <div class="ag-account" id="ag-wait" hidden>
+      <h2>Ash will take a look</h2>
+      <p class="ag-help">Your account is linked and nothing else is needed from you. You will get an email as soon as you are accepted, and your GM Dashboard opens then.</p>
+      <a class="btn btn-ghost" href="index.html">Back to the site</a>
     </div>
 
     <div class="ag-account" id="ag-linked" hidden>
@@ -77,11 +83,11 @@
 
     <form class="ag-account" id="ag-account" novalidate hidden>
       <h2>Next: create your GM account</h2>
-      <p class="ag-help">Your GM Dashboard is where you run your games, read your messages and set up how you get paid. Use the email you signed with, and choose a password.</p>
+      <p class="ag-help">Your GM Dashboard is where you run your games, read your messages and set up how you get paid. Use the email you signed with, and choose a password. If you are new here, Ash takes a look first and you get an email when it opens.</p>
       <label class="ag-field"><span>Email</span><input id="ag-acc-email" type="email" autocomplete="username" placeholder="you@example.com"></label>
       <label class="ag-field"><span>Choose a password <em>(at least 8 characters; if you already have an account, type your password)</em></span><input id="ag-acc-pass" type="password" autocomplete="new-password" minlength="8"></label>
       <p class="ag-status" id="ag-acc-status" role="status" aria-live="polite"></p>
-      <button type="submit" class="btn btn-primary btn-large" id="ag-acc-btn">Open my GM Dashboard</button>
+      <button type="submit" class="btn btn-primary btn-large" id="ag-acc-btn">Create my account</button>
     </form>
   </section>
 
@@ -187,7 +193,14 @@ function showAccountStep(id, key, email) {
 function showLinked(user) {
   $('ag-account').hidden = true;
   $('ag-linked').hidden = false;
-  $('ag-linked-text').textContent = 'You are signed in as ' + (user.email || 'your account') + '. Link this agreement to it and your GM Dashboard will appear in your account menu.';
+  $('ag-linked-text').textContent = 'You are signed in as ' + (user.email || 'your account') + '. Link this agreement to it. If you are new here, Ash takes a look first, and you get an email when your GM Dashboard opens.';
+}
+// Linked. A renewal (or someone Ash already accepted) goes straight back to the site; anyone new waits for Ash.
+function afterClaim(d, st) {
+  if (d.accepted) { st.textContent = 'All set! Taking you back to the site...'; window.location.href = 'index.html'; return; }
+  $('ag-account').hidden = true;
+  $('ag-linked').hidden = true;
+  $('ag-wait').hidden = false;
 }
 function waitForSignIn() {
   if (typeof firebase === 'undefined' || !firebase.auth) return;
@@ -201,8 +214,7 @@ $('ag-linked-btn').addEventListener('click', async () => {
     const r = await fetch(WORKER + '/dmagree/claim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken, id: claim.id, key: claim.key }) });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || 'Could not link your account.');
-    st.textContent = 'Done! Taking you back to the site...';
-    window.location.href = 'index.html';
+    afterClaim(d, st);
   } catch (err) { st.textContent = err.message; st.classList.add('err'); btn.disabled = false; }
 });
 $('ag-account').addEventListener('submit', async (e) => {
@@ -227,8 +239,7 @@ $('ag-account').addEventListener('submit', async (e) => {
     const r = await fetch(WORKER + '/dmagree/claim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken, id: claim.id, key: claim.key }) });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(d.error || 'Could not link your account.');
-    st.textContent = 'All set! Taking you back to the site...';
-    window.location.href = 'index.html';
+    afterClaim(d, st);
   } catch (err) {
     const msg = { 'auth/wrong-password': 'That email already has an account, and that password is not right.', 'auth/invalid-credential': 'That email already has an account, and that password is not right.', 'auth/weak-password': 'Please choose a stronger password.' }[err.code] || err.message || 'Something went wrong. Please try again.';
     st.textContent = msg; st.classList.add('err'); btn.disabled = false;

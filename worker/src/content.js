@@ -3,7 +3,7 @@
 // with no sign-in needed. Ash writes her own campaigns; every other Game Master writes only
 // their own (each campaign row remembers its owner, and every route below checks it).
 
-import { verifyUser, cfg, notifyPlayer } from './pay.js';
+import { verifyUser, cfg, notifyPlayer, planCampaignPrice, announceCampaignPrice, DEFAULT_SESSION_PRICE } from './pay.js';
 import { gmGameBookable, listingStatus } from './listing.js';
 import { actorFor, MAX_GM_CAMPAIGNS, MAX_GM_SLOTS, cleanSlot, slotToUtc } from './owner.js';
 import { followersOf } from './follow.js';
@@ -194,7 +194,7 @@ export async function handleContentPublicList(request, env, corsHeaders) {
   return json({ campaigns }, 200, { 'Cache-Control': 'public, max-age=30', ...corsHeaders });
 }
 
-export async function handleContentAdmin(request, env, corsHeaders, origin, action, verify = verifyUser) {
+export async function handleContentAdmin(request, env, corsHeaders, origin, action, sendEmail, verify = verifyUser) {
   if (request.method !== 'POST') return json({ error: 'Method not allowed' }, 405, corsHeaders);
   if (!origin) return json({ error: 'Origin not allowed' }, 403, corsHeaders);
   let body;
@@ -223,7 +223,7 @@ export async function handleContentAdmin(request, env, corsHeaders, origin, acti
       if (!row || !ownedBy(row, actor)) return json({ error: 'Not found' }, 404, corsHeaders);
       return json({ ...view(row, self), published: !!row.published, reserved: RESERVED_SLUGS.has(row.slug), ...(row.owner_uid ? { slots: parseSlots(row) } : {}) }, 200, corsHeaders);
     }
-    if (action === 'save') return await saveCampaign(env, actor, body, self, corsHeaders);
+    if (action === 'save') return await saveCampaign(env, actor, body, self, corsHeaders, sendEmail);
     if (action === 'delete') {
       const slug = String(body.slug || '');
       const row = await env.DB.prepare('SELECT * FROM campaign_content WHERE slug=?').bind(slug).first();
@@ -296,7 +296,7 @@ async function slotAction(env, actor, action, body, corsHeaders) {
   return json({ ok: true, slotId: body.__id || slotId, slots }, 200, corsHeaders);
 }
 
-async function saveCampaign(env, actor, body, self, corsHeaders) {
+async function saveCampaign(env, actor, body, self, corsHeaders, sendEmail) {
   const isNew = !body.slug;
   let slug = String(body.slug || '');
   const now = new Date().toISOString();
@@ -420,6 +420,17 @@ async function saveCampaign(env, actor, body, self, corsHeaders) {
   // providers mid-life and strand an already-booked player's saved card.
   const provider = isNew ? cleanProvider(body.provider, 'stripe') : cleanProvider(existing.provider, 'whop');
 
+  // A new price never reaches a session that starts within 24 hours, and booked players are told about it.
+  let tellPrice = [];
+  if (existing) {
+    const eff = (p) => (p > 0 ? p : DEFAULT_SESSION_PRICE);
+    if (eff(existing.price) !== eff(price)) {
+      const plan = await planCampaignPrice(env, slug, eff(price));
+      if (plan.error) return json({ error: plan.error }, 409, corsHeaders);
+      tellPrice = plan.tell;
+    }
+  }
+
   if (isNew) {
     await env.DB.prepare(
       `INSERT INTO campaign_content (slug, title, eyebrow, hook, intro, world, stakes, audience, tag, type, provider, banner_id, banner_data, published, created_at, updated_at, owner_uid, price, min_players, open_mode, open_at, level_min, level_max, session_count_min, session_count_max, session_length, content_warning)
@@ -432,6 +443,7 @@ async function saveCampaign(env, actor, body, self, corsHeaders) {
       .bind(title, fields.eyebrow ?? existing.eyebrow, fields.hook ?? existing.hook, fields.intro ?? existing.intro, fields.world ?? existing.world, fields.stakes ?? existing.stakes, fields.audience ?? existing.audience, fields.tag || existing.tag || DEFAULT_TAG, bannerId, bannerData, published, now, price, minPlayers, openMode, openAt, levelMin, levelMax, sessionCountMin, sessionCountMax, sessionLength, contentWarning, slug)
       .run();
   }
+  if (tellPrice.length) await announceCampaignPrice(env, sendEmail, tellPrice);
   const row = await env.DB.prepare('SELECT * FROM campaign_content WHERE slug=?').bind(slug).first();
 
   // The moment a campaign first appears on a Game Master's public page (not on every

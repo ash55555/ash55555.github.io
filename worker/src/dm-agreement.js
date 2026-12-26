@@ -6,7 +6,8 @@
 // is a hidden trap field for bots, and each internet address can only sign a few times an hour.
 
 import { AGREEMENT, agreementParagraphs } from '../../dm-agreement-text.js';
-import { verifyUser, notify, cfg, escapeHtml } from './pay.js';
+import { verifyUser, notify, notifyPlayer, cfg, escapeHtml } from './pay.js';
+import { gmStatus } from './gm.js';
 
 const SITE = 'https://ashtabletop.com';
 const REMIND_DAYS = 30;
@@ -158,6 +159,8 @@ function copyEmailHtml(rec, forAsh, pdfLink) {
       <tr><td style="padding:4px 14px 4px 0;color:#7a6c99">Version</td><td>${escapeHtml(rec.version)}</td></tr>
       <tr><td style="padding:4px 14px 4px 0;color:#7a6c99">Agreement number</td><td>${escapeHtml(rec.id.slice(0, 12).toUpperCase())}</td></tr>
     </table>
+    ${forAsh ? `<p style="line-height:1.55"><b>They cannot run games yet.</b> Open GM Agreements on your admin page to accept them or not. (If you already accepted their application, or they are renewing, they are let in by themselves.)</p>`
+    : '<p style="line-height:1.55">If you are new here, Ash will take a look first. You get an email when your Game Master account is ready.</p>'}
     <p style="line-height:1.55">The full agreement is attached to this email as a PDF. Keep it somewhere safe. You can print it.</p>
     <p><a href="${pdfLink}" style="display:inline-block;background:#f2b84f;color:#241407;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:700">Download the PDF again</a></p>
     <p style="font-size:12px;color:#7a6c99">We will remind you about 30 days before it expires. To renew, sign again with the same link.</p>
@@ -249,7 +252,7 @@ export async function handleDmAgreement(request, env, corsHeaders, origin, actio
       'INSERT INTO dm_agreements (id, access_key, version, name, email, signed_at, expires_at, text_hash, ip_hash, user_agent, text) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
       .bind(rec.id, rec.access_key, rec.version, rec.name, rec.email, rec.signed_at, rec.expires_at, rec.text_hash, rec.ip_hash, rec.user_agent, text).run();
     const emailed = await sendCopies(env, sendEmail, rec);
-    await notify(env, null, cfg(env).mode, 'agreement', null, `${renewal ? 'Renewed' : 'New'} agreement: ${rec.name}`, `${rec.name} (${rec.email}) signed the Game Master Agreement. It runs until ${longDate(rec.expires_at)}.`);
+    await notify(env, null, cfg(env).mode, 'agreement', null, `${renewal ? 'Renewed' : 'New'} agreement: ${rec.name}`, `${rec.name} (${rec.email}) signed the Game Master Agreement. It runs until ${longDate(rec.expires_at)}. If they are new, open GM Agreements to accept them or not.`);
     if (emailed) await env.DB.prepare('UPDATE dm_agreements SET emailed_at=? WHERE id=?').bind(new Date().toISOString(), rec.id).run();
     return json({ ok: true, id: rec.id, key: rec.access_key, signedAt: rec.signed_at, expiresAt: rec.expires_at, emailed, renewal: !!renewal }, 200, corsHeaders);
   }
@@ -267,7 +270,33 @@ export async function handleDmAgreement(request, env, corsHeaders, origin, actio
     if (new Date(rec.expires_at).getTime() < Date.now()) return json({ error: 'That agreement has expired. Please sign a new one.' }, 410, corsHeaders);
     if (rec.uid && rec.uid !== user.sub) return json({ error: 'That agreement is already linked to another account.' }, 409, corsHeaders);
     await env.DB.prepare('UPDATE dm_agreements SET uid=? WHERE id=?').bind(user.sub, id).run();
-    return json({ ok: true }, 200, corsHeaders);
+    // accepted: already let in (a renewal, or an application Ash accepted). Otherwise Ash decides first.
+    return json({ ok: true, accepted: (await gmStatus(env, user.sub, user)).isGm }, 200, corsHeaders);
+  }
+
+  // Ash accepts someone who signed, or not. Accepting opens their Game Master account and tells them.
+  if (action === 'admin/decide') {
+    if (!body.idToken) return json({ error: 'Please sign in again.' }, 401, corsHeaders);
+    let user;
+    try { user = await verify(env, body.idToken); } catch { return json({ error: 'Please sign in again.' }, 401, corsHeaders); }
+    if (user.sub !== env.ADMIN_UID) return json({ error: 'Not authorized' }, 403, corsHeaders);
+    if (typeof body.accept !== 'boolean') return json({ error: 'Accept or not?' }, 400, corsHeaders);
+    const rec = await env.DB.prepare('SELECT id, uid, name, email, approval FROM dm_agreements WHERE id=?').bind(String(body.id || '')).first();
+    if (!rec) return json({ error: 'That agreement could not be found.' }, 404, corsHeaders);
+    // Someone already running games is not switched off from here: their players and payments need looking after first.
+    if (!body.accept && rec.approval === 'accepted') return json({ error: 'This person was already accepted.' }, 409, corsHeaders);
+    const res = await env.DB.prepare("UPDATE dm_agreements SET approval=? WHERE id=? AND approval=?").bind(body.accept ? 'accepted' : 'declined', rec.id, rec.approval).run();
+    if (body.accept && rec.approval !== 'accepted' && res.meta && res.meta.changes === 1) {
+      if (rec.uid) await notifyPlayer(env, cfg(env).mode, rec.uid, 'gm_accepted', null, 'You are now a Game Master', 'Ash accepted you. Your GM Dashboard is in your account menu.');
+      if (sendEmail) {
+        try {
+          await sendEmail(env, rec.email, 'You are in! Your Game Master account is ready', `<h2 style="margin:0 0 12px">Welcome, ${escapeHtml(rec.name)}!</h2>
+            <p style="line-height:1.55">Ash accepted you as a Game Master on Ash Tabletop. Sign in${rec.uid ? '' : ' with this email address'} and open the GM Dashboard from your account menu. Start with your profile, then your first game.</p>
+            <p><a href="${SITE}/admin.html" style="display:inline-block;background:#f2b84f;color:#241407;padding:10px 18px;border-radius:10px;text-decoration:none;font-weight:700">Open my GM Dashboard</a></p>`);
+        } catch (err) { console.error('GM accepted email failed', err && err.message); }
+      }
+    }
+    return json({ ok: true, approval: body.accept ? 'accepted' : 'declined' }, 200, corsHeaders);
   }
 
   if (action === 'admin/list') {
@@ -275,12 +304,12 @@ export async function handleDmAgreement(request, env, corsHeaders, origin, actio
     let user;
     try { user = await verify(env, body.idToken); } catch { return json({ error: 'Please sign in again.' }, 401, corsHeaders); }
     if (user.sub !== env.ADMIN_UID) return json({ error: 'Not authorized' }, 403, corsHeaders);
-    const rows = (await env.DB.prepare('SELECT id, access_key, version, name, email, signed_at, expires_at, emailed_at, uid FROM dm_agreements ORDER BY signed_at DESC LIMIT 200').all()).results;
+    const rows = (await env.DB.prepare('SELECT id, access_key, version, name, email, signed_at, expires_at, emailed_at, uid, approval FROM dm_agreements ORDER BY signed_at DESC LIMIT 200').all()).results;
     const now = Date.now();
     return json({
       agreements: rows.map((r) => {
         const left = (new Date(r.expires_at).getTime() - now) / 86400000;
-        return { id: r.id, name: r.name, email: r.email, version: r.version, signedAt: r.signed_at, expiresAt: r.expires_at, emailed: !!r.emailed_at, claimed: !!r.uid,
+        return { id: r.id, name: r.name, email: r.email, version: r.version, signedAt: r.signed_at, expiresAt: r.expires_at, emailed: !!r.emailed_at, claimed: !!r.uid, approval: r.approval,
           status: left < 0 ? 'expired' : left <= REMIND_DAYS ? 'soon' : 'active', daysLeft: Math.ceil(left),
           pdf: `${new URL(request.url).origin}/dmagree/pdf?id=${r.id}&k=${r.access_key}` };
       }),

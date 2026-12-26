@@ -372,7 +372,9 @@ export async function handleConnectStripeRecipient(request, env, corsHeaders, or
 function normalizeIntent(r) {
   // A synchronous decline comes back as an error envelope whose own payment_intent field carries
   // the same object a successful call would -- either way, normalize to one shape.
-  const pi = (r.data && r.data.payment_intent) || r.data || {};
+  // (Stripe puts it inside the error itself: { error: { payment_intent: {...} } }.)
+  const err = (r.data && r.data.error) || {};
+  const pi = err.payment_intent || (r.data && r.data.payment_intent) || (r.data && !r.data.error && r.data) || {};
   const id = pi.id || null;
   // Stripe's own real processing fee for this specific charge (what it actually took, not an
   // estimate) -- only present when the caller asked for it via expand, see chargeStripe below.
@@ -383,8 +385,10 @@ function normalizeIntent(r) {
   const availableOn = bt && typeof bt.available_on === 'number' ? bt.available_on : null;
   if (r.ok && pi.status === 'succeeded') return { ok: true, status: r.status, data: { status: 'paid', id, stripeFeeCents, availableOn } };
   if (r.ok && (pi.status === 'processing' || pi.status === 'requires_action')) return { ok: true, status: r.status, data: { status: 'pending', id } };
-  const err = r.data.error || {};
-  return { ok: true, status: r.status, data: { status: 'failed', id, failure_message: err.message || (pi.last_payment_error && pi.last_payment_error.message) || 'Card declined' } };
+  // declined: the bank or the card said no, as opposed to a problem on our side or Stripe's.
+  // Only a real decline emails the player and lets the next try reach the card again.
+  const declined = err.type ? err.type === 'card_error' : !!(r.ok && id);
+  return { ok: true, status: r.status, data: { status: 'failed', id, declined, failure_message: err.message || (pi.last_payment_error && pi.last_payment_error.message) || 'Card declined' } };
 }
 
 // A direct charge: the connected account is the merchant of record, the platform takes feeUsd as
@@ -392,7 +396,12 @@ function normalizeIntent(r) {
 // lands on the platform's own balance in full -- expanding the balance transaction here captures
 // Stripe's real fee on this exact charge, so the GM's share can be worked out from the real number
 // instead of an estimate (see recipientOwed in pay.js).
-export async function chargeStripe(env, account, customerId, pmId, amountUsd, feeUsd, metadata) {
+//
+// tries: how many times the card was already declined for this same session. Stripe answers a repeated
+// Idempotency-Key with the first answer again, so after a decline the key has to change or the card
+// is never really tried again. After any other kind of failure (Stripe down, no answer) it must NOT
+// change, because that first request may have gone through.
+export async function chargeStripe(env, account, customerId, pmId, amountUsd, feeUsd, metadata, tries = 0) {
   const body = {
     amount: Math.round(amountUsd * 100), currency: 'usd', customer: customerId, payment_method: pmId, off_session: 'true', confirm: 'true',
     'expand[0]': 'latest_charge.balance_transaction',
@@ -402,7 +411,8 @@ export async function chargeStripe(env, account, customerId, pmId, amountUsd, fe
   // charge_key is already unique per (mode, game, uid, session_ts) -- reusing it as Stripe's own
   // Idempotency-Key means a retried or doubled-up request for the same session can never create
   // a second real PaymentIntent, even if our own in-D1 claim were ever raced.
-  const r = await stripeFetch(env, '/payment_intents', { method: 'POST', body: form(body) }, account, metadata && metadata.charge_key);
+  const key = metadata && metadata.charge_key;
+  const r = await stripeFetch(env, '/payment_intents', { method: 'POST', body: form(body) }, account, key && tries > 0 ? `${key}|try${tries}` : key);
   return normalizeIntent(r);
 }
 

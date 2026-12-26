@@ -10,7 +10,7 @@
   var f = { q: '', pron: {}, lang: {}, sys: {}, tool: {}, day: {}, min: '', max: '' };
 
   function $(id) { return document.getElementById(id); }
-  function esc(t) { var d = document.createElement('div'); d.textContent = t == null ? '' : t; return d.innerHTML; }
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function stars(r) { var n = Math.round(r); return '★'.repeat(n) + '☆'.repeat(5 - n); }
   function dayIndex(iso) { return (new Date(iso).getDay() + 6) % 7; } // Monday = 0, in the visitor's own time zone
   function words(p) { return String(p || '').toLowerCase().split(/[^a-z]+/).filter(Boolean); }

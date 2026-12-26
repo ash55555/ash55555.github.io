@@ -54,12 +54,14 @@ const SESSION_PRICE = 10;
 // roster's "X of Y needed" text) — informational only, not itself a gate on
 // charging. Ash clicking "Start game" for a specific game IS her judgment
 // call that it has enough players, however many that actually is; see
-// MIN_PLAYERS_TO_CHARGE below for the one real floor on top of that.
+// MIN_PLAYERS_TO_CHARGE below. A minimum the Game Master typed in for the campaign
+// (min_players) is a real one: a session with fewer players than that charges nobody.
 const MIN_PLAYERS = 3;
 // The only real requirement for runCharges() to actually charge a session:
 // somebody is really in it. Once a game is started, this is intentionally
 // NOT tied to MIN_PLAYERS, so a manually-started game with 1 real player
 // (e.g. a one-off test) charges normally instead of silently doing nothing.
+// A campaign with its own minimum uses that instead (chargeMin on each game).
 const MIN_PLAYERS_TO_CHARGE = 1;
 const CAMPAIGN_TITLES = {
   'flying-city': 'The Prophecy of the Flying City',
@@ -117,6 +119,7 @@ export async function loadGames(env, fresh = false) {
         price,
         max: Number.isInteger(s.max) && s.max > 0 ? s.max : 5,
         min,
+        chargeMin: meta.min_players > 0 ? meta.min_players : MIN_PLAYERS_TO_CHARGE,
         openMode, openAt,
         legacyFilled: Number.isInteger(s.filled) && s.filled > 0 ? s.filled : 0,
         enabled: s.enabled !== false,
@@ -158,6 +161,7 @@ export async function loadGames(env, fresh = false) {
           price,
           max: Number.isInteger(s.max) && s.max > 0 ? s.max : 5,
           min,
+          chargeMin: c.min_players > 0 ? c.min_players : MIN_PLAYERS_TO_CHARGE,
           openMode, openAt,
           legacyFilled: 0,
           enabled: s.enabled !== false,
@@ -171,15 +175,32 @@ export async function loadGames(env, fresh = false) {
   for (const g of Object.values(games)) g.campaignPrice = g.price;
   if (env.DB) {
     try {
-      const rows = (await env.DB.prepare('SELECT game, price FROM game_prices WHERE mode=? AND from_ts<=? ORDER BY from_ts').bind(cfg(env).mode, new Date().toISOString()).all()).results;
+      const rows = (await env.DB.prepare('SELECT game, from_ts, price FROM game_prices WHERE mode=? ORDER BY from_ts').bind(cfg(env).mode).all()).results;
       for (const r of rows) {
         const g = games[r.game];
-        if (g) g.price = r.price > 0 ? r.price : g.campaignPrice;
+        if (g) (g.priceSteps = g.priceSteps || []).push({ from: r.from_ts, price: r.price });
       }
+      const nowIso = new Date().toISOString();
+      for (const g of Object.values(games)) g.price = priceAt(g, nowIso);
     } catch (err) { console.error('group prices not read', err && err.message); }
   }
   gamesCache = { at: Date.now(), games };
   return games;
+}
+
+// What one session costs: the last price change that had started by then. Never "whatever the price is
+// right now", so a change can never reach back to a session it was not meant for.
+export function priceAt(game, ts) {
+  const base = game.campaignPrice != null ? game.campaignPrice : game.price;
+  let price = base;
+  for (const s of game.priceSteps || []) { if (s.from <= ts) price = s.price > 0 ? s.price : base; }
+  return price;
+}
+export const gameAt = (game, ts) => ({ ...game, price: priceAt(game, ts) });
+// The price to show someone looking at a game: what its next session costs.
+function shownGame(game, now) {
+  const next = nextStart(game, now);
+  return next ? gameAt(game, iso(next)) : game;
 }
 
 // ---------------------------------------------------------------- utilities
@@ -356,12 +377,13 @@ export async function gameState(env, mode, gameKey) {
 }
 
 // Players playing one session: everyone still on PayPal, plus online players who
-// had joined before it and have not skipped it.
-export async function playingCount(env, mode, gameKey, game, ts) {
+// had joined before it and have not skipped it. With countLeavers, someone who left after
+// it began still counts, so one person leaving cannot make a full session look too small to charge.
+export async function playingCount(env, mode, gameKey, game, ts, countLeavers = false) {
   const r = await env.DB.prepare(
-    `SELECT COALESCE(SUM(p.seats), 0) AS n FROM players p WHERE p.mode=? AND p.game=? AND p.status='active' AND p.joined_at < ?
-     AND NOT EXISTS (SELECT 1 FROM skips s WHERE s.mode=p.mode AND s.game=p.game AND s.uid=p.uid AND s.session_ts=?)`)
-    .bind(mode, gameKey, ts, ts).first();
+    `SELECT COALESCE(SUM(p.seats), 0) AS n FROM players p WHERE p.mode=?1 AND p.game=?2 AND ${countLeavers ? "(p.status='active' OR (p.status='left' AND p.left_at > ?3))" : "p.status='active'"} AND p.joined_at < ?3
+     AND NOT EXISTS (SELECT 1 FROM skips s WHERE s.mode=p.mode AND s.game=p.game AND s.uid=p.uid AND s.session_ts=?3)`)
+    .bind(mode, gameKey, ts).first();
   return game.legacyFilled + (r ? r.n : 0);
 }
 
@@ -552,7 +574,7 @@ function gmPlanExtras(game) {
 }
 // A player on a custom price is charged that instead of the game's price (and Ash Tabletop's share follows it).
 // price here is the TOTAL for that player's seats, since it is the amount charged.
-function playerGame(game, p) {
+export function playerGame(game, p) {
   const unit = p && p.price_override != null ? p.price_override : game.price;
   const total = Math.round(unit * seatsOf(p) * 100) / 100;
   return total === game.price ? game : { ...game, price: total };
@@ -794,8 +816,9 @@ async function doCompleteStripe(ctx) {
 // ---------------------------------------------------------- player: status
 
 async function doStatus(ctx) {
-  const { env, user, gameKey, game, corsHeaders } = ctx;
+  const { env, user, gameKey, corsHeaders } = ctx;
   const now = new Date();
+  const game = shownGame(ctx.game, now);
   const online = await activeCount(env, ctx.mode, gameKey);
   const seats = seatInfo(game, online);
   const { roster, dm } = await tableFor(env, ctx.mode, gameKey, new URL(ctx.request.url).origin, user.sub, game);
@@ -815,7 +838,7 @@ async function doStatus(ctx) {
   const list = sessions.map((d) => {
     const ts = iso(d);
     const by = skipMap.get(ts) || null;
-    return { ts, skipped: !!by, skippedBy: by, canChange: d.getTime() - now.getTime() >= SKIP_CUTOFF_MS && by !== 'admin' };
+    return { ts, skipped: !!by, skippedBy: by, canChange: d.getTime() - now.getTime() >= SKIP_CUTOFF_MS && by !== 'admin', price: me.price_override != null ? me.price_override : priceAt(ctx.game, ts) };
   });
   const recent = (await env.DB.prepare('SELECT session_ts, status, amount, refunded_amount FROM charges WHERE mode=? AND game=? AND uid=? ORDER BY session_ts DESC LIMIT 6').bind(ctx.mode, gameKey, user.sub).all()).results;
   return json({
@@ -883,7 +906,7 @@ async function doSkip(ctx, skip) {
       const playing = await playingCount(env, ctx.mode, gameKey, game, ts);
       const utc = when(ts, '');
       await notify(env, ctx.sendEmail, ctx.mode, 'skipped_player', gameKey, `${who} skipped ${game.title}`,
-        `${who} (${me.email}) skipped the session on ${utc.day} at ${utc.time}. They will not be charged for it.\nPlaying that night: ${playing} (${game.min} needed to start).`);
+        `${who} (${me.email}) skipped the session on ${utc.day} at ${utc.time}. They will not be charged for it.\nPlaying that night: ${playing}${game.chargeMin > 1 ? ` (your minimum is ${game.chargeMin})` : ''}.`);
     }
   } else {
     const row = await env.DB.prepare('SELECT by FROM skips WHERE mode=? AND game=? AND uid=? AND session_ts=?').bind(ctx.mode, gameKey, user.sub, ts).first();
@@ -934,7 +957,7 @@ async function adminRoster(ctx) {
     stoppedAt: gs.stoppedAt,
     playing,
     charging: env.CHARGING_MODE || 'off',
-    game: { key: gameKey, title: game.title, price: game.price, max: game.max, min: game.min, legacyFilled: game.legacyFilled, freq: game.freq, openMode: game.openMode, openAt: game.openAt },
+    game: { key: gameKey, title: game.title, price: game.price, max: game.max, min: game.min, chargeMin: game.chargeMin, legacyFilled: game.legacyFilled, freq: game.freq, openMode: game.openMode, openAt: game.openAt },
     seats: seatInfo(game, players.filter((p) => p.status === 'active').reduce((n, p) => n + seatsOf(p), 0)),
     pricing: await groupPricing(env, ctx.mode, gameKey, game, now),
     sessions,
@@ -1135,9 +1158,9 @@ async function adminStats(env, corsHeaders, actor) {
   // of as one lump sum. Never sent to a non-admin GM; their own games are the only ones in `charges`.
   if (actor.isAdmin) {
     const otherRows = (await env.DB.prepare(
-      "SELECT game, session_ts, amount FROM charges WHERE mode=? AND status='paid' AND provider='stripe' AND stripe_kind='recipient'"
+      "SELECT game, session_ts, amount, refunded_amount FROM charges WHERE mode=? AND status='paid' AND provider='stripe' AND stripe_kind='recipient'"
     ).bind(mode).all()).results.filter((c) => owners[slugOfKey(c.game)]);
-    out.otherGmsIncome = otherRows.map((c) => ({ ts: c.session_ts, net: Math.round((platformFee(c.amount) || 0) * 100) / 100 }));
+    out.otherGmsIncome = otherRows.map((c) => ({ ts: c.session_ts, net: Math.round((platformFee(keptAmount(c)) || 0) * 100) / 100 }));
   }
   return json(out, 200, corsHeaders);
 }
@@ -1225,7 +1248,7 @@ export async function handleRoster(request, env, corsHeaders) {
   const url = new URL(request.url);
   const gameKey = url.searchParams.get('game') || '';
   let game;
-  try { game = (await loadGames(env))[gameKey]; } catch { return new Response(JSON.stringify({ error: 'Schedule unavailable' }), { status: 502, headers: { 'Content-Type': 'application/json', ...corsHeaders } }); }
+  try { game = (await loadGames(env))[gameKey]; if (game) game = shownGame(game, new Date()); } catch { return new Response(JSON.stringify({ error: 'Schedule unavailable' }), { status: 502, headers: { 'Content-Type': 'application/json', ...corsHeaders } }); }
   if (!game) return new Response(JSON.stringify({ error: 'Unknown game' }), { status: 404, headers: { 'Content-Type': 'application/json', ...corsHeaders } });
   const mode = cfg(env).mode;
   const { roster, dm } = await tableFor(env, mode, gameKey, url.origin, null, game);
@@ -1344,70 +1367,147 @@ async function adminSessionRemove(ctx) {
 // (game_prices), then the campaign's price. A row with a future date is a change waiting to start.
 async function groupPricing(env, mode, gameKey, game, now) {
   const campaignPrice = game.campaignPrice != null ? game.campaignPrice : game.price;
-  let pending = null;
-  try {
-    const row = await env.DB.prepare('SELECT from_ts, price FROM game_prices WHERE mode=? AND game=? AND from_ts>? ORDER BY from_ts LIMIT 1').bind(mode, gameKey, iso(now)).first();
-    if (row) pending = { price: row.price > 0 ? row.price : campaignPrice, from: row.from_ts };
-  } catch { /* the table is not there yet: no change is waiting */ }
-  return { price: game.price, campaignPrice, custom: game.price !== campaignPrice, pending };
+  const lock = iso(new Date(now.getTime() + PRICE_NOTICE_MS));
+  // Changes waiting to start. One that starts within 24 hours is locked in: it can no longer be cancelled.
+  const waiting = (game.priceSteps || []).filter((s) => s.from > iso(now))
+    .map((s) => ({ price: s.price > 0 ? s.price : campaignPrice, from: s.from, locked: s.from < lock }));
+  return { price: game.price, campaignPrice, custom: game.price !== campaignPrice, pending: waiting[0] || null, waiting, noticeHours: PRICE_NOTICE_MS / HOUR_MS };
 }
 
-async function tellPlayersAboutPrice(ctx, newPrice, whenText) {
+// A price can only change for a session that is at least this far away. Closer than that, players can no
+// longer be told in good time, so the price they were expecting stands.
+const PRICE_NOTICE_MS = 24 * HOUR_MS;
+
+// The first session a new price may start with, or null when there is none.
+async function firstPriceSession(env, mode, gameKey, game, now) {
+  const d = (await upcomingFor(env, mode, gameKey, game, new Date(now.getTime() + PRICE_NOTICE_MS - 1), 1))[0];
+  return d ? iso(d) : null;
+}
+
+const money = (n) => '$' + (Number.isInteger(n) ? n : n.toFixed(2));
+
+// Tells players about a new price, on the site and by email. uid = just that one player; without it, everyone
+// in the group who pays the group's price (someone on their own price is not affected by a group change).
+async function tellPlayersAboutPrice(ctx, { oldPrice, newPrice, from, uid = null, cancelled = false }) {
   const { env, gameKey, game } = ctx;
-  const players = (await env.DB.prepare("SELECT uid, email, name FROM players WHERE mode=? AND game=? AND status='active' AND price_override IS NULL").bind(ctx.mode, gameKey).all()).results;
-  const who = game.owner ? 'Your DM' : 'Ash';
+  const players = (await env.DB.prepare(
+    `SELECT p.uid, p.email, p.seats, COALESCE(NULLIF(pr.name, ''), p.name) AS name, pr.tz FROM players p LEFT JOIN profiles pr ON pr.uid = p.uid
+     WHERE p.mode=? AND p.game=? AND p.status='active' AND ${uid ? 'p.uid=?' : 'p.price_override IS NULL'}`)
+    .bind(ctx.mode, gameKey, ...(uid ? [uid] : [])).all()).results;
+  const who = game.owner ? 'Your Game Master' : 'Ash';
+  const title = cancelled ? 'Price change cancelled' : 'The price of your game is changing';
   for (const p of players) {
-    const text = `${who} is changing the price of ${game.title} to $${newPrice} per session, ${whenText}. Anything already charged stays as it was.`;
-    await notifyPlayer(env, ctx.mode, p.uid, 'price_changed', gameKey, 'The price of your game is changing', text);
+    const day = from ? when(from, p.tz).day : '';
+    const text = cancelled
+      ? `The planned price change for ${game.title} was cancelled. Your price stays ${money(newPrice)} per session.`
+      : `${who} is changing the price of ${game.title} from ${money(oldPrice)} to ${money(newPrice)} per session${seatsOf(p) > 1 ? ' for each seat' : ''}, starting with the session on ${day}. Every session before that stays at ${money(oldPrice)}.`;
+    await notifyPlayer(env, ctx.mode, p.uid, 'price_changed', gameKey, title, text);
     if (ctx.mode === 'live' && ctx.sendEmail && p.email) {
       try {
-        await ctx.sendEmail(env, p.email, `New price for ${game.title}`,
-          `<p>Hi ${escapeHtml(p.name || 'there')},</p><p>${escapeHtml(text)}</p><p>You can skip a session or leave the game from your <a href="https://ashtabletop.com/player.html">player page</a> any time up to an hour before it starts.</p>`);
-      } catch (err) { console.error('price email failed', p.email, err && err.message); }
+        await ctx.sendEmail(env, p.email, cancelled ? `The price of ${game.title} is not changing` : `New price for ${game.title}`,
+          priceEmailHtml({ name: p.name, who, game, gameKey, oldPrice, newPrice, seats: seatsOf(p), from, tz: p.tz, cancelled }));
+      } catch (err) { console.error('price email failed', p.uid, err && err.message); }
     }
   }
+  return players.length;
 }
 
-// Sets this group's price (or puts it back on the campaign price with price null), starting right away or with a
-// later session. Only one change can be waiting at a time: a new one replaces the old.
+// Sets this group's price (or puts it back on the campaign price with price null), starting with the first
+// session at least 24 hours away or a later one. Only one change can be waiting at a time: a new one replaces
+// the old, unless the old one is already locked in.
 async function adminGamePrice(ctx) {
-  const { env, body, gameKey, game, corsHeaders } = ctx;
+  const { env, body, gameKey, corsHeaders } = ctx;
   const now = new Date();
   let price = null;
   if (body.price !== null && body.price !== undefined) {
     price = Math.round(Number(body.price) * 100) / 100;
     if (!(price >= 5) || price > 10000) return json({ error: 'The price has to be at least $5.' }, 400, corsHeaders);
   }
+  const game = (await loadGames(env, true))[gameKey] || ctx.game;
   const campaignPrice = game.campaignPrice != null ? game.campaignPrice : game.price;
   const newPrice = price == null ? campaignPrice : price;
+  const lock = iso(new Date(now.getTime() + PRICE_NOTICE_MS));
+  const anyone = await activeCount(env, ctx.mode, gameKey);
   let from = String(body.from || 'now');
-  const startsRightAway = from === 'now';
-  if (startsRightAway) {
-    from = iso(now);
+  if (from === 'now') {
+    // Nobody booked yet: nobody to warn, so it simply changes.
+    from = anyone ? await firstPriceSession(env, ctx.mode, gameKey, game, now) : iso(now);
+    if (!from) return json({ error: 'There is no session at least 24 hours away, so the price can no longer change.' }, 409, corsHeaders);
   } else {
     const ok = (await upcomingFor(env, ctx.mode, gameKey, game, now, 8)).some((d) => iso(d) === from);
     if (!ok) return json({ error: 'Pick one of the upcoming sessions to start with.' }, 400, corsHeaders);
+    if (anyone && from < lock) return json({ error: 'That session starts in less than 24 hours, so its price can no longer change. Pick a later one.' }, 409, corsHeaders);
   }
-  if (startsRightAway && newPrice === game.price) return json({ ok: true, unchanged: true }, 200, corsHeaders);
-  await env.DB.prepare('DELETE FROM game_prices WHERE mode=? AND game=? AND from_ts>?').bind(ctx.mode, gameKey, iso(now)).run();
+  const cut = anyone ? lock : iso(now);
+  const steps = game.priceSteps || [];
+  const kept = steps.filter((s) => s.from < cut);
+  const oldPrice = priceAt({ ...game, priceSteps: kept }, from);
+  if (newPrice === oldPrice && kept.length === steps.length) return json({ ok: true, unchanged: true }, 200, corsHeaders);
+  await env.DB.prepare('DELETE FROM game_prices WHERE mode=? AND game=? AND from_ts>=?').bind(ctx.mode, gameKey, cut).run();
   await env.DB.prepare('INSERT OR REPLACE INTO game_prices (mode, game, from_ts, price, created_at) VALUES (?,?,?,?,?)').bind(ctx.mode, gameKey, from, price, iso(now)).run();
   await loadGames(env, true);
-  const whenText = startsRightAway ? 'starting with your next session' : `starting with the session on ${when(from, 'UTC').day}`;
-  await tellPlayersAboutPrice(ctx, newPrice, whenText);
-  return json({ ok: true, price: newPrice, startsRightAway }, 200, corsHeaders);
+  await tellPlayersAboutPrice({ ...ctx, game }, { oldPrice, newPrice, from, cancelled: newPrice === oldPrice });
+  return json({ ok: true, price: newPrice, from }, 200, corsHeaders);
 }
 
 async function adminGamePriceCancel(ctx) {
   const { env, body, gameKey, game, corsHeaders } = ctx;
   const from = String(body.from || '');
   const now = new Date();
+  if (from > iso(now) && from < iso(new Date(now.getTime() + PRICE_NOTICE_MS)) && await activeCount(env, ctx.mode, gameKey)) {
+    return json({ error: 'That session starts in less than 24 hours, so its price can no longer change.' }, 409, corsHeaders);
+  }
   const r = await env.DB.prepare('DELETE FROM game_prices WHERE mode=? AND game=? AND from_ts=? AND from_ts>?').bind(ctx.mode, gameKey, from, iso(now)).run();
   if (!r.meta || r.meta.changes < 1) return json({ error: 'That change has already started or was already cancelled.' }, 409, corsHeaders);
-  await loadGames(env, true);
-  const players = (await env.DB.prepare("SELECT uid FROM players WHERE mode=? AND game=? AND status='active' AND price_override IS NULL").bind(ctx.mode, gameKey).all()).results;
-  for (const p of players) await notifyPlayer(env, ctx.mode, p.uid, 'price_changed', gameKey, 'Price change cancelled', `The planned price change for ${game.title} was cancelled. Your price stays $${game.price} per session.`);
+  const fresh = (await loadGames(env, true))[gameKey] || game;
+  const stays = priceAt(fresh, from);
+  await tellPlayersAboutPrice(ctx, { oldPrice: stays, newPrice: stays, from, cancelled: true });
   return json({ ok: true }, 200, corsHeaders);
 }
+
+// The campaign's own price was edited (campaign form, see content.js). Every group that follows it and has
+// players keeps the old price until its first session at least 24 hours away, and those players are told.
+// Call it BEFORE saving the new campaign price. Returns { error } when it is too late, or a list of who to
+// tell once the save went through (pass it to announceCampaignPrice).
+export async function planCampaignPrice(env, slug, newPrice) {
+  const mode = cfg(env).mode;
+  const now = new Date();
+  const lock = iso(new Date(now.getTime() + PRICE_NOTICE_MS));
+  const games = await loadGames(env, true);
+  const plan = [];
+  for (const [gameKey, game] of Object.entries(games)) {
+    if (slugOfKey(gameKey) !== slug || !(await activeCount(env, mode, gameKey))) continue;
+    const steps = game.priceSteps || [];
+    const last = steps[steps.length - 1];
+    const follows = !last || !(last.price > 0);
+    const waiting = follows ? steps.find((s) => s.from >= lock && !(s.price > 0)) : null;
+    const from = follows ? (waiting ? waiting.from : await firstPriceSession(env, mode, gameKey, game, now)) : null;
+    if (follows && !from && (await upcomingFor(env, mode, gameKey, game, now, 1)).length) {
+      return { error: 'The next session starts in less than 24 hours, so the price can no longer change.' };
+    }
+    plan.push({ gameKey, game, from, waiting: !!waiting, oldPrice: from ? priceAt(game, iso(new Date(new Date(from).getTime() - 1))) : null, newPrice, first: !steps.some((s) => s.from <= iso(now)) });
+  }
+  for (const g of plan) {
+    // Write the old price down wherever "the campaign price" was meant, so changing the campaign cannot reach it.
+    await env.DB.prepare('UPDATE game_prices SET price=? WHERE mode=? AND game=? AND price IS NULL AND from_ts<?')
+      .bind(g.game.campaignPrice, mode, g.gameKey, g.from && !g.waiting ? g.from : g.from || '9999').run();
+    if (g.first) {
+      await env.DB.prepare('INSERT OR IGNORE INTO game_prices (mode, game, from_ts, price, created_at) VALUES (?,?,?,?,?)')
+        .bind(mode, g.gameKey, iso(new Date(now.getTime() - 5 * DAY_MS)), g.game.campaignPrice, iso(now)).run();
+    }
+    if (g.from && !g.waiting) {
+      await env.DB.prepare('INSERT OR REPLACE INTO game_prices (mode, game, from_ts, price, created_at) VALUES (?,?,?,NULL,?)').bind(mode, g.gameKey, g.from, iso(now)).run();
+    }
+  }
+  return { tell: plan.filter((g) => g.from && g.oldPrice !== newPrice) };
+}
+export async function announceCampaignPrice(env, sendEmail, tell) {
+  await loadGames(env, true);
+  for (const g of tell) {
+    await tellPlayersAboutPrice({ env, sendEmail, mode: cfg(env).mode, gameKey: g.gameKey, game: g.game }, { oldPrice: g.oldPrice, newPrice: g.newPrice, from: g.from });
+  }
+}
+export const DEFAULT_SESSION_PRICE = SESSION_PRICE;
 
 // Gives a player more seats (or fewer). They pay their price for each seat, from their next session on.
 async function adminPlayerSeats(ctx) {
@@ -1434,7 +1534,8 @@ async function adminPlayerSeats(ctx) {
 }
 
 // Changes what ONE player pays per session, from their next session on. Past charges are never touched.
-// price null puts them back on the game's standard price.
+// price null puts them back on the game's standard price. Locked from 24 hours before a session they are
+// playing until that session has been charged, the same rule as every other price.
 async function adminPlayerPrice(ctx) {
   const { env, body, gameKey, game, corsHeaders } = ctx;
   const uid = String(body.uid || '');
@@ -1446,13 +1547,22 @@ async function adminPlayerPrice(ctx) {
     if (!(price >= 5) || price > 10000) return json({ error: 'The price has to be at least $5.' }, 400, corsHeaders);
     if (price === game.price) price = null;
   }
+  const at = new Date();
+  const skips = new Set((await env.DB.prepare('SELECT session_ts FROM skips WHERE mode=? AND game=? AND uid=?').bind(ctx.mode, gameKey, uid).all()).results.map((r) => r.session_ts));
+  const plays = (d) => !skips.has(iso(d)) && iso(d) > player.joined_at;
+  const near = (await sessionsFor(env, ctx.mode, gameKey, game, new Date(at.getTime() - CHARGE_DELAY_MS - 10 * 60 * 1000), new Date(at.getTime() + PRICE_NOTICE_MS - 1))).filter(plays);
+  const busy = [];
+  for (const d of near) {
+    if (!(await env.DB.prepare('SELECT 1 AS x FROM charges WHERE mode=? AND game=? AND uid=? AND session_ts=?').bind(ctx.mode, gameKey, uid, iso(d)).first())) busy.push(d);
+  }
+  if (busy.length) {
+    return json({ error: 'Their next session starts in less than 24 hours (or just started), so its price can no longer change. You can change it about an hour after that session starts, once it has been charged.' }, 409, corsHeaders);
+  }
+  const oldUnit = player.price_override != null ? player.price_override : game.price;
   await env.DB.prepare('UPDATE players SET price_override=? WHERE mode=? AND game=? AND uid=?').bind(price, ctx.mode, gameKey, uid).run();
-  const now = price == null ? game.price : price;
-  const who = game.owner ? 'Your DM' : 'Ash';
-  await notifyPlayer(env, ctx.mode, uid, 'price_changed', gameKey, 'Your price changed',
-    price == null
-      ? `${who} set your price for ${game.title} back to the standard $${game.price} per session, starting with your next session.`
-      : `${who} changed your price for ${game.title} to $${now} per session, starting with your next session. Anything already charged stays as it was.`);
+  const next = (await upcomingFor(env, ctx.mode, gameKey, game, at, 26)).find(plays);
+  const newUnit = price == null ? (next ? priceAt(game, iso(next)) : game.price) : price;
+  if (newUnit !== oldUnit && next) await tellPlayersAboutPrice(ctx, { oldPrice: oldUnit, newPrice: newUnit, from: iso(next), uid });
   return json({ ok: true, price }, 200, corsHeaders);
 }
 
@@ -1509,9 +1619,9 @@ export async function runCharges(env, sendEmail) {
     for (const ts of sessions) {
       let ok = gs.running && ts > gs.startedAt;
       if (ok) {
-        const playing = await playingCount(env, c.mode, gameKey, game, ts);
-        ok = playing >= MIN_PLAYERS_TO_CHARGE;
-        if (!ok) console.log(`${gameKey} ${ts}: only ${playing} playing, so nobody is charged`);
+        const playing = await playingCount(env, c.mode, gameKey, game, ts, true);
+        ok = playing >= game.chargeMin;
+        if (!ok) console.log(`${gameKey} ${ts}: only ${playing} playing and ${game.chargeMin} needed, so nobody is charged`);
       }
       canStart.set(ts, ok);
     }
@@ -1542,14 +1652,19 @@ export async function runCharges(env, sendEmail) {
         }
 
         report.checked++;
-        const g = playerGame(game, p);
-        const pfCents = playerFeeCents(g);
+        // The price this session had, not today's: see priceAt.
+        let g = playerGame(gameAt(game, ts), p);
+        let pfCents = playerFeeCents(g);
 
         if (mode === 'dry') { report.wouldCharge++; console.log(`[dry] would charge ${p.email} $${g.price} for ${gameKey} ${ts}`); continue; }
 
         await env.DB.prepare("INSERT OR IGNORE INTO charges (mode, game, uid, session_ts, status, amount, provider, stripe_kind, player_fee_cents, updated_at) VALUES (?,?,?,?, 'new', ?,?,?,?,?)")
           .bind(c.mode, gameKey, p.uid, ts, g.price, g.provider || 'whop', stripeKind, pfCents || null, iso(now)).run();
         const row = await env.DB.prepare('SELECT * FROM charges WHERE mode=? AND game=? AND uid=? AND session_ts=?').bind(c.mode, gameKey, p.uid, ts).first();
+
+        // Every later try asks for exactly what the first one did, even if a price changed in between.
+        if (row.amount !== g.price) g = { ...g, price: row.amount };
+        pfCents = row.player_fee_cents || 0;
 
         if (['paid', 'refunded', 'failed_final', 'unknown'].includes(row.status)) continue;
         if (row.status === 'pending') { await reconcile(env, c, row, sendEmail, p, g); continue; }
@@ -1563,9 +1678,10 @@ export async function runCharges(env, sendEmail) {
         }
 
         // Claim the charge. Only one run can win this update, so a double-run
-        // of the timer can never charge the same player twice.
+        // of the timer can never charge the same player twice. payment_id is cleared so that, if this
+        // run stops halfway, the check on it never reads an earlier declined payment's answer instead.
         const claim = await env.DB.prepare(
-          "UPDATE charges SET status='pending', attempts=attempts+1, last_attempt_at=?, updated_at=? WHERE mode=? AND game=? AND uid=? AND session_ts=? AND status=?")
+          "UPDATE charges SET status='pending', payment_id=NULL, attempts=attempts+1, last_attempt_at=?, updated_at=? WHERE mode=? AND game=? AND uid=? AND session_ts=? AND status=?")
           .bind(iso(now), iso(now), c.mode, gameKey, p.uid, ts, row.status).run();
         if (!claim.meta || claim.meta.changes !== 1) continue;
 
@@ -1576,7 +1692,7 @@ export async function runCharges(env, sendEmail) {
         // A brand-new GM's player_fee_cents rides along on top of g.price itself (never carved
         // out of it afterward, see playerFeeCents above) -- the player is simply charged more.
         const r = g.provider === 'stripe'
-          ? await chargeStripe(env, account, p.stripe_customer_id, p.stripe_payment_method_id, Math.round(g.price * 100 + pfCents) / 100, undefined, { charge_key: key, uid: p.uid, game: gameKey, session_ts: ts })
+          ? await chargeStripe(env, account, p.stripe_customer_id, p.stripe_payment_method_id, Math.round(g.price * 100 + pfCents) / 100, undefined, { charge_key: key, uid: p.uid, game: gameKey, session_ts: ts }, row.stripe_try || 0)
           : await whop(env, '/payments', {
               method: 'POST',
               body: JSON.stringify({
@@ -1593,7 +1709,7 @@ export async function runCharges(env, sendEmail) {
                 metadata: { charge_key: key, uid: p.uid, game: gameKey, session_ts: ts },
               }),
             }, key);
-        await settle(env, c, sendEmail, p, g, gameKey, ts, r);
+        await settle(env, c, sendEmail, p, g, gameKey, ts, r, { pfCents, last: row.attempts + 1 >= MAX_ATTEMPTS });
         const outcome = r.ok ? classify(r.data) : 'failed';
         if (outcome === 'paid') report.charged++; else if (outcome === 'pending') report.pending++; else report.failed++;
       }
@@ -1618,6 +1734,10 @@ function tipFee(amount) {
   return fee > 0 && fee < amount ? fee : null;
 }
 
+// What is left of a payment after any partial refund. A Game Master's share, and Ash Tabletop's 5%, are
+// worked out from this, so money that went back to the player is never paid out to anyone.
+const keptAmount = (row) => Math.max(0, Math.round((row.amount - (row.refunded_amount || 0)) * 100) / 100);
+
 // Every one of a GM's own unpaid 'recipient' charges AND tips, with the running total of what Ash
 // Tabletop's share has already been carved out of, so this is exactly what would reach their bank.
 // `cents` is everything a recipient GM is genuinely owed; `availableCents`/`availableRows` is the
@@ -1634,7 +1754,7 @@ function tipFee(amount) {
 // to withdraw" always a live reflection of Stripe's own truth, not a locally-cached guess.
 async function recipientOwed(env, ownerUid) {
   const rows = (await env.DB.prepare(
-    "SELECT mode, game, uid, session_ts, amount, stripe_fee_cents, stripe_available_on FROM charges WHERE provider='stripe' AND stripe_kind='recipient' AND status='paid' AND stripe_recipient_paid_at IS NULL"
+    "SELECT mode, game, uid, session_ts, amount, refunded_amount, stripe_fee_cents, stripe_available_on FROM charges WHERE provider='stripe' AND stripe_kind='recipient' AND status='paid' AND stripe_recipient_paid_at IS NULL"
   ).all()).results;
   const tipRows = (await env.DB.prepare(
     "SELECT id, gm_slug, amount, stripe_fee_cents, stripe_available_on FROM tips WHERE provider='stripe' AND stripe_kind='recipient' AND status='paid' AND stripe_recipient_paid_at IS NULL AND gm_uid=?"
@@ -1647,7 +1767,7 @@ async function recipientOwed(env, ownerUid) {
   const mine = [], availableMine = [];
   const add = (row, platformCut, source) => {
     const stripeCut = Number.isInteger(row.stripe_fee_cents) ? row.stripe_fee_cents : 0;
-    const net = Math.max(0, Math.round(row.amount * 100) - platformCut - stripeCut);
+    const net = Math.max(0, Math.round(keptAmount(row) * 100) - platformCut - stripeCut);
     const withNet = { ...row, netCents: net, source };
     cents += net;
     mine.push(withNet);
@@ -1664,7 +1784,7 @@ async function recipientOwed(env, ownerUid) {
     // platform, so nothing is carved out of her own sessions the way another GM's 5% is.
     // Either way, Stripe's own real processing fee on this exact charge (not an estimate) always
     // comes off the session price itself, never out of the platform's own pocket.
-    add(row, uid === env.ADMIN_UID ? 0 : Math.round((platformFee(row.amount) || 0) * 100), 'charge');
+    add(row, uid === env.ADMIN_UID ? 0 : Math.round((platformFee(keptAmount(row)) || 0) * 100), 'charge');
   }
   for (const row of tipRows) {
     // A tip for Ash herself (gm_slug 'ash') goes to her in full, same exemption tip.js's own fee
@@ -1697,7 +1817,7 @@ async function recipientOwed(env, ownerUid) {
 // revenue, safe to forward; anything less than that was never other GMs' fees to begin with.
 export async function allRecipientsOwedCents(env) {
   const rows = (await env.DB.prepare(
-    "SELECT game, amount, stripe_fee_cents FROM charges WHERE provider='stripe' AND stripe_kind='recipient' AND status='paid' AND stripe_recipient_paid_at IS NULL"
+    "SELECT game, amount, refunded_amount, stripe_fee_cents FROM charges WHERE provider='stripe' AND stripe_kind='recipient' AND status='paid' AND stripe_recipient_paid_at IS NULL"
   ).all()).results;
   const tipRows = (await env.DB.prepare(
     "SELECT gm_slug, amount, stripe_fee_cents FROM tips WHERE provider='stripe' AND stripe_kind='recipient' AND status='paid' AND stripe_recipient_paid_at IS NULL"
@@ -1709,9 +1829,9 @@ export async function allRecipientsOwedCents(env) {
   for (const row of rows) {
     const game = allGames[row.game];
     const uid = (game && game.owner) || env.ADMIN_UID;
-    const platformCut = uid === env.ADMIN_UID ? 0 : Math.round((platformFee(row.amount) || 0) * 100);
+    const platformCut = uid === env.ADMIN_UID ? 0 : Math.round((platformFee(keptAmount(row)) || 0) * 100);
     const stripeCut = Number.isInteger(row.stripe_fee_cents) ? row.stripe_fee_cents : 0;
-    cents += Math.max(0, Math.round(row.amount * 100) - platformCut - stripeCut);
+    cents += Math.max(0, Math.round(keptAmount(row) * 100) - platformCut - stripeCut);
   }
   for (const row of tipRows) {
     const platformCut = row.gm_slug === 'ash' ? 0 : Math.round((tipFee(row.amount) || 0) * 100);
@@ -1802,7 +1922,7 @@ export async function handleStripeRecipientPay(request, env, corsHeaders, origin
     // or a tip (row.source, set by recipientOwed above), each its own table with its own key shape.
     const claimRow = (row, paidAt) => row.source === 'tip'
       ? env.DB.prepare("UPDATE tips SET stripe_recipient_paid_at=? WHERE id=? AND stripe_recipient_paid_at IS NULL").bind(paidAt, row.id).run()
-      : env.DB.prepare('UPDATE charges SET stripe_recipient_paid_at=? WHERE mode=? AND game=? AND uid=? AND session_ts=? AND stripe_recipient_paid_at IS NULL').bind(paidAt, row.mode, row.game, row.uid, row.session_ts).run();
+      : env.DB.prepare("UPDATE charges SET stripe_recipient_paid_at=? WHERE mode=? AND game=? AND uid=? AND session_ts=? AND stripe_recipient_paid_at IS NULL AND status='paid' AND refunded_amount=?").bind(paidAt, row.mode, row.game, row.uid, row.session_ts, row.refunded_amount).run();
     const releaseRow = (row) => row.source === 'tip'
       ? env.DB.prepare('UPDATE tips SET stripe_recipient_paid_at=NULL WHERE id=?').bind(row.id).run()
       : env.DB.prepare('UPDATE charges SET stripe_recipient_paid_at=NULL WHERE mode=? AND game=? AND uid=? AND session_ts=?').bind(row.mode, row.game, row.uid, row.session_ts).run();
@@ -1834,7 +1954,7 @@ export async function handleStripeRecipientPay(request, env, corsHeaders, origin
   return json({ error: 'Not found' }, 404, corsHeaders);
 }
 
-async function settle(env, c, sendEmail, p, game, gameKey, ts, r) {
+async function settle(env, c, sendEmail, p, game, gameKey, ts, r, { pfCents = 0, last = false } = {}) {
   const now = iso(new Date());
   const d = r.data || {};
   const kind = r.ok ? classify(d) : 'failed';
@@ -1849,24 +1969,25 @@ async function settle(env, c, sendEmail, p, game, gameKey, ts, r) {
       .bind(d.id, now, c.mode, gameKey, p.uid, ts).run();
     return;
   }
-  const cardDeclined = !!(d.id && kind === 'failed');
+  const cardDeclined = kind === 'failed' && (typeof d.declined === 'boolean' ? d.declined : !!d.id);
   const why = String(d.failure_message || (d.error && (d.error.message || d.error.type)) || `HTTP ${r.status}`).slice(0, 300);
-  await env.DB.prepare("UPDATE charges SET status='failed', payment_id=COALESCE(?, payment_id), last_error=?, updated_at=? WHERE mode=? AND game=? AND uid=? AND session_ts=?")
-    .bind(d.id || null, (cardDeclined ? '' : 'System problem, not the card: ') + why, now, c.mode, gameKey, p.uid, ts).run();
+  await env.DB.prepare("UPDATE charges SET status='failed', payment_id=COALESCE(?, payment_id), last_error=?, stripe_try=stripe_try+?, updated_at=? WHERE mode=? AND game=? AND uid=? AND session_ts=?")
+    .bind(d.id || null, (cardDeclined ? '' : 'System problem, not the card: ') + why, cardDeclined ? 1 : 0, now, c.mode, gameKey, p.uid, ts).run();
   if (cardDeclined) {
-    await emailDeclined(env, sendEmail, p, game);
-    await notifyPlayer(env, c.mode, p.uid, 'declined', gameKey, 'Your card was declined', `We could not charge $${game.price} for ${game.title}. Please update your card on your player page.`);
+    const amount = Math.round(game.price * 100 + pfCents) / 100;
+    await emailDeclined(env, c, sendEmail, p, game, gameKey, ts, amount, last);
+    await notifyPlayer(env, c.mode, p.uid, 'declined', gameKey, 'Your card was declined', `We could not charge $${amount} for ${game.title}. Please update your card on your player page.`);
   }
   await notify(env, sendEmail, c.mode, 'charge_failed', gameKey, `Charge failed: ${p.name || p.email}`,
-    `${p.name || ''} (${p.email}) could not be charged $${game.price} for ${game.title}, session ${fmtUtc(ts)}.\nReason: ${why}\n${cardDeclined ? 'The player was emailed to update their card. It will retry automatically.' : 'This looks like a system problem, not the card. The player was NOT emailed.'}`);
+    `${p.name || ''} (${p.email}) could not be charged $${game.price} for ${game.title}, session ${fmtUtc(ts)}.\nReason: ${why}\n${cardDeclined ? 'The player was emailed to update their card.' + (last ? ' That was the last automatic try.' : ' It will retry automatically.') : 'This looks like a system problem, not the card. The player was NOT emailed.'}`);
 }
 
-async function emailDeclined(env, sendEmail, p, game) {
-  if (!sendEmail) return;
+async function emailDeclined(env, c, sendEmail, p, game, gameKey, ts, amount, last) {
+  if (!sendEmail || c.mode !== 'live' || !p.email) return;
   try {
-    await sendEmail(env, p.email, 'Your card was declined for your Ash Tabletop game',
-      `<p>Hi ${escapeHtml(p.name || 'there')},</p><p>We tried to charge $${game.price} for your session of <strong>${escapeHtml(game.title)}</strong> and your card was declined.</p><p>Please update your card on your <a href="https://ashtabletop.com/player.html">player page</a>. We'll try again automatically in a few hours. Questions? Reply to this email or write to Ash through the contact form on ashtabletop.com.</p>`);
-  } catch { /* the failure is already recorded; the admin page shows it */ }
+    await sendEmail(env, p.email, `Your card was declined for ${game.title}`,
+      declinedEmailHtml({ name: p.name, game, gameKey, ts, tz: await playerTz(env, p.uid), amount, last }));
+  } catch (err) { console.error('declined email failed', err && err.message); /* the failure is already recorded; the admin page shows it */ }
 }
 
 // A charge left "pending" (e.g. the Worker stopped mid-way). Ask Whop what
@@ -1886,9 +2007,10 @@ async function reconcile(env, c, row, sendEmail, p, game) {
         return;
       }
       if (kind === 'failed') {
-        await env.DB.prepare("UPDATE charges SET status='failed', last_error=?, updated_at=? WHERE mode=? AND game=? AND uid=? AND session_ts=?").bind(String(d.failure_message || 'failed').slice(0, 300), iso(now), c.mode, row.game, row.uid, row.session_ts).run();
-        await emailDeclined(env, sendEmail, p, game);
-        await notifyPlayer(env, c.mode, p.uid, 'declined', row.game, 'Your card was declined', `We could not charge $${game.price} for ${game.title}. Please update your card on your player page.`);
+        const amount = Math.round(row.amount * 100 + (row.player_fee_cents || 0)) / 100;
+        await env.DB.prepare("UPDATE charges SET status='failed', last_error=?, stripe_try=stripe_try+1, updated_at=? WHERE mode=? AND game=? AND uid=? AND session_ts=?").bind(String(d.failure_message || 'failed').slice(0, 300), iso(now), c.mode, row.game, row.uid, row.session_ts).run();
+        await emailDeclined(env, c, sendEmail, p, game, row.game, row.session_ts, amount, row.attempts >= MAX_ATTEMPTS);
+        await notifyPlayer(env, c.mode, p.uid, 'declined', row.game, 'Your card was declined', `We could not charge $${amount} for ${game.title}. Please update your card on your player page.`);
         await notify(env, sendEmail, c.mode, 'charge_failed', row.game, `Charge failed: ${p.name || p.email}`,
           `${p.name || ''} (${p.email}) was declined for ${game.title}, session ${fmtUtc(row.session_ts)}.\nReason: ${String(d.failure_message || 'declined').slice(0, 200)}\nThe player was emailed to update their card. It will retry automatically.`);
         return;
@@ -1995,6 +2117,70 @@ export async function saveTz(env, user, rawTz) {
      ON CONFLICT(uid) DO UPDATE SET tz=excluded.tz`)
     .bind(user.sub, (user.email || '').toLowerCase(), String(user.name || (user.email || '').split('@')[0]).slice(0, 30), '0'.repeat(336), tz, new Date().toISOString()).run();
   return tz;
+}
+
+// The page where a player manages one game (skip, leave, update card).
+function playerPageUrl(gameKey) {
+  const [slug, slot] = String(gameKey).split('::');
+  return 'https://ashtabletop.com/player.html?stay=1&campaign=' + encodeURIComponent(slug) + (slot ? '&slot=' + encodeURIComponent(slot) : '');
+}
+
+// The shared look of the emails below: dark card, a heading, then whatever rows are passed in.
+function cardEmail(heading, inner) {
+  return `<!doctype html><html><body style="margin:0;background:#120b1c;padding:24px 12px;font-family:Arial,Helvetica,sans-serif">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
+   <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#1c1230;border-radius:20px;overflow:hidden;border:1px solid #3a2a5c">
+    <tr><td style="padding:28px 32px 10px;background:linear-gradient(135deg,#3b2a6d,#1c1230)">
+      <p style="margin:0;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#f2b84f;font-weight:700">Ash Tabletop</p>
+      <h1 style="margin:8px 0 0;font-size:26px;line-height:1.2;color:#ffffff">${escapeHtml(heading)}</h1>
+    </td></tr>
+    <tr><td style="padding:20px 32px 30px;color:#d9cdf2;font-size:16px;line-height:1.55">${inner}</td></tr>
+   </table>
+  </td></tr></table></body></html>`;
+}
+const emailBox = (inner, edge = '#f2b84f') => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#2a1d47;border-radius:14px;border:1px solid #4a3877;border-left:4px solid ${edge}"><tr><td style="padding:18px 20px">${inner}</td></tr></table>`;
+const emailNote = (strong, soft) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px;background:#16301f;border-radius:14px;border:1px solid #2f6b4a"><tr><td style="padding:14px 18px">
+        <p style="margin:0;font-size:15px;color:#8fe0b0;font-weight:700">${escapeHtml(strong)}</p>
+        <p style="margin:4px 0 0;font-size:14px;color:#b7e8cb">${escapeHtml(soft)}</p>
+      </td></tr></table>`;
+const emailButton = (href, label) => `<p style="margin:22px 0 0;text-align:center"><a href="${escapeHtml(href)}" style="display:inline-block;background:#f2b84f;color:#241407;padding:12px 22px;border-radius:12px;text-decoration:none;font-weight:700;font-size:15px">${escapeHtml(label)}</a></p>`;
+const emailLabel = (t) => `<p style="margin:0;font-size:13px;color:#b9a9d9;text-transform:uppercase;letter-spacing:.08em;font-weight:700">${escapeHtml(t)}</p>`;
+
+export function priceEmailHtml({ name, who, game, gameKey, oldPrice, newPrice, seats = 1, from, tz, cancelled }) {
+  const hi = `<p style="margin:0 0 16px">Hi ${escapeHtml(name || 'there')}, `;
+  if (cancelled) {
+    return cardEmail('Your price is not changing', hi + `the planned price change for your game was cancelled.</p>
+      ${emailBox(emailLabel(game.title) + `<p style="margin:8px 0 0;font-size:26px;color:#f2b84f;font-weight:700">${money(newPrice)} <span style="font-size:15px;color:#d9cdf2;font-weight:400">per session${seats > 1 ? ', each seat' : ''}</span></p>`)}
+      ${emailNote('Nothing changes for you.', 'You keep paying the same price as before.')}
+      ${emailButton(playerPageUrl(gameKey), 'Open your player page')}`);
+  }
+  const w = when(from, tz);
+  const fee = game.playerFee ? ' A 5% service fee is added on top, as before.' : '';
+  const total = Math.round(newPrice * seats * 100) / 100;
+  return cardEmail('Your price is changing', hi + `${escapeHtml(who === 'Ash' ? 'Ash' : 'your Game Master')} is changing the price of your game.</p>
+      ${emailBox(emailLabel(game.title) + `
+        <p style="margin:10px 0 0;font-size:28px;line-height:1.2;font-weight:700;color:#f2b84f"><span style="font-size:20px;color:#9d8cc4;font-weight:400;text-decoration:line-through">${money(oldPrice)}</span>&nbsp; ${money(newPrice)} <span style="font-size:15px;color:#d9cdf2;font-weight:400">per session${seats > 1 ? ', each seat' : ''}</span></p>
+        ${seats > 1 ? `<p style="margin:4px 0 0;font-size:14px;color:#d9cdf2">You hold ${seats} seats, so ${money(total)} per session in total.</p>` : ''}
+        <div style="border-top:1px solid #4a3877;margin:16px 0 12px"></div>
+        ${emailLabel('Starts with')}
+        <p style="margin:6px 0 2px;font-size:20px;color:#ffffff;font-weight:700">${escapeHtml(w.day)}</p>
+        <p style="margin:0;font-size:16px;color:#d9cdf2">${escapeHtml(w.time)}</p>`)}
+      ${emailNote(`Every session before that stays at ${money(oldPrice)}.`, 'Anything you already paid stays as it is.' + fee)}
+      ${emailButton(playerPageUrl(gameKey), 'Open your player page')}
+      <p style="margin:20px 0 0;font-size:14px;color:#b9a9d9">If the new price does not work for you, you can skip that session or leave the game on your player page, up to 1 hour before it starts.</p>`);
+}
+
+export function declinedEmailHtml({ name, game, gameKey, ts, tz, amount, last }) {
+  const w = when(ts, tz);
+  return cardEmail('Your card was declined', `<p style="margin:0 0 16px">Hi ${escapeHtml(name || 'there')}, we tried to charge your card for your last session, but your bank said no.</p>
+      ${emailBox(emailLabel(game.title) + `
+        <p style="margin:8px 0 2px;font-size:20px;color:#ffffff;font-weight:700">${escapeHtml(w.day)}</p>
+        <p style="margin:0;font-size:24px;color:#ff9db0;font-weight:700">${money(amount)} <span style="font-size:15px;color:#d9cdf2;font-weight:400">not paid yet</span></p>`, '#ff9db0')}
+      <p style="margin:18px 0 0">${last
+    ? 'This was our last automatic try for this session. Please update your card so your next sessions go through, and message your Game Master about this one.'
+    : 'Please check your card, or add a different one. We will try again by ourselves in about 6 hours.'}</p>
+      ${emailButton(playerPageUrl(gameKey), 'Update my card')}
+      <p style="margin:20px 0 0;font-size:14px;color:#b9a9d9">On that page, press "Update my card". Your seat is still yours. Questions? Message your Game Master on ashtabletop.com.</p>`);
 }
 
 // by = 'admin' (the DM skipped it for them) or 'player' (they skipped it themselves).

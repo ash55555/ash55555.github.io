@@ -466,6 +466,15 @@ CREATE INDEX IF NOT EXISTS idx_contact_messages_created ON contact_messages(crea
 CREATE INDEX IF NOT EXISTS charges_stripe_owed ON charges (provider, stripe_kind) WHERE status='paid' AND stripe_recipient_paid_at IS NULL;
 CREATE INDEX IF NOT EXISTS charges_stripe_nofee ON charges (provider) WHERE status='paid' AND payment_id IS NOT NULL AND (stripe_fee_cents IS NULL OR stripe_available_on IS NULL);
 
+-- How many times the card itself was declined for this session. Each decline needs a fresh key at Stripe,
+-- otherwise Stripe only repeats its first answer and the card is never really tried again.
+ALTER TABLE charges ADD COLUMN stripe_try INTEGER NOT NULL DEFAULT 0;
+
+-- Ash accepts every new Game Master: waiting -> accepted or declined. Everyone who had signed before this existed stays in.
+-- (gm_applications.status can now also be accepted or declined.)
+ALTER TABLE dm_agreements ADD COLUMN approval TEXT NOT NULL DEFAULT 'waiting';
+UPDATE dm_agreements SET approval='accepted';
+
 -- Ash's own session times, in the same shape Firebase kept them (one row, id 'campaigns'). Moved here
 -- because only her old account may change the Firebase copy. See worker/src/ash-schedule.js.
 CREATE TABLE IF NOT EXISTS ash_schedule (

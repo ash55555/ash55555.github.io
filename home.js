@@ -23,7 +23,7 @@
   var games = [], gms = {}, cat = 'All', q = '', firstGridDraw = true;
 
   function $(id) { return document.getElementById(id); }
-  function esc(t) { var d = document.createElement('div'); d.textContent = t == null ? '' : t; return d.innerHTML; }
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function gameUrl(g) { return RESERVED[g.slug] ? 'blog/' + g.slug + '.html' : 'blog/campaign.html?slug=' + encodeURIComponent(g.slug); }
   function gmUrl(m) { return m.slug === 'ash' ? 'ash.html' : 'gm.html?slug=' + encodeURIComponent(m.slug); }
   function art(g) { return g.bannerUrl || ART[g.slug] || ''; }
