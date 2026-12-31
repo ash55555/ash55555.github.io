@@ -339,7 +339,13 @@ function personalizeDm() {
   // paragraph via textContent, even ones that don't match, was flattening other paragraphs'
   // nested HTML (links, the <span> the consent price lives in) back to plain text on every
   // render, which broke booking for any other Game Master's campaign.
-  document.querySelectorAll('.pp-fineprint').forEach((p) => { if (p.textContent.includes('Message Ash')) p.textContent = p.textContent.replace(/Message Ash/g, 'Message ' + name); });
+  // Changing only the bits of text themselves keeps all of that in place.
+  const walk = document.createTreeWalker(document.querySelector('main') || document.body, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) {
+    const n = walk.currentNode;
+    if (!/essage Ash\b|Ash's discretion/.test(n.data) || /^(SCRIPT|STYLE)$/.test(n.parentNode.nodeName)) continue;
+    n.data = n.data.replace(/(essage )Ash\b/g, (m, word) => word + name).replace(/Ash's discretion/g, () => name + "'s discretion");
+  }
 }
 
 function renderGame() {

@@ -839,7 +839,16 @@ function drawReviewQuote(quote, open) {
 }
 
 // A line of totals above the reviews: average stars, how many players wrote one, and how many
-// sessions they have played between them. Worked out from the cards themselves.
+// sessions they have played between them. The rating and review count are the Game Master's official
+// ones (/home/public, the same numbers the homepage and campaign pages show), because some players
+// rate without showing their review here. The cards are only a fallback if that can't be reached.
+function officialRating() {
+  const slug = document.body.getAttribute('data-gm-slug') || 'ash';
+  return fetch('https://ash-tabletop-announcements.ash-tabletop.workers.dev/home/public')
+    .then((r) => (r.ok ? r.json() : null))
+    .then((d) => ((d && d.gms) || []).find((g) => g.slug === slug && g.rating) || null)
+    .catch(() => null);
+}
 function renderReviewsSummary(track) {
   const section = track.closest('.reviews');
   const marquee = track.closest('.reviews-marquee');
@@ -849,23 +858,34 @@ function renderReviewsSummary(track) {
   const stars = cards.map((c) => c.querySelectorAll('.review-stars .on').length).filter((n) => n > 0);
   const avg = stars.length ? stars.reduce((a, b) => a + b, 0) / stars.length : 0;
   const sessions = cards.reduce((n, c) => n + (parseInt(c.dataset.sessions, 10) || 0), 0);
-  const stats = [];
-  if (avg) stats.push(['gold', avg.toFixed(1) + ' \u2605', 'average rating']);
-  stats.push(['', String(cards.length), cards.length === 1 ? 'player review' : 'player reviews']);
-  if (sessions) stats.push(['', sessions.toLocaleString(), 'sessions played together']);
   const box = document.createElement('div');
   box.className = 'reviews-summary';
-  stats.forEach(([cls, big, small]) => {
-    const item = document.createElement('div');
-    item.className = 'rs-stat' + (cls ? ' ' + cls : '');
-    const b = document.createElement('b');
-    b.textContent = big;
-    const sp = document.createElement('span');
-    sp.textContent = small;
-    item.append(b, sp);
-    box.appendChild(item);
-  });
+  const draw = (rating, count) => {
+    const stats = [];
+    if (rating) stats.push(['gold', rating.toFixed(1) + ' \u2605', 'average rating']);
+    stats.push(['', String(count), count === 1 ? 'player review' : 'player reviews']);
+    if (sessions) stats.push(['', sessions.toLocaleString(), 'sessions played together']);
+    box.textContent = '';
+    stats.forEach(([cls, big, small]) => {
+      const item = document.createElement('div');
+      item.className = 'rs-stat' + (cls ? ' ' + cls : '');
+      const b = document.createElement('b');
+      b.textContent = big;
+      const sp = document.createElement('span');
+      sp.textContent = small;
+      item.append(b, sp);
+      box.appendChild(item);
+    });
+  };
+  // Takes up its space right away but stays unseen until the official numbers are in, so a
+  // different rating never flashes first.
+  draw(avg, cards.length);
+  box.style.visibility = 'hidden';
   marquee.before(box);
+  officialRating().then((gm) => {
+    if (gm) draw(gm.rating, gm.reviews);
+    box.style.visibility = '';
+  });
 }
 
 // Fewer cards than this and a slow loop never really reads as "rotating" — they

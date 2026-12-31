@@ -563,8 +563,9 @@ async function setSkip(game, session, skip, btn) {
   }
 }
 
-// The art for each campaign: the five on the home page are fixed files, anything Ash adds
-// later comes from the same public list the home page uses.
+// Each joined game's picture and Game Master. They come from that campaign's own page, whoever runs
+// it, so every Game Master's games look the same here. The five oldest campaigns keep a fixed
+// picture for when they have none uploaded.
 const MG_ART = {
   'flying-city': 'medie/2139d310-c69b-4c0e-b8a0-2eded9ce8094%20%281%29.webp',
   'curse-of-strahd': 'medie/1466afad-bf88-4950-9f9b-a82a40f44147.webp',
@@ -572,17 +573,28 @@ const MG_ART = {
   'crooked-moon': 'medie/daaeef05-e995-40b5-84d6-4d6f5670fa47.webp',
   'witchlight': 'medie/d4e2868e-d17f-4a04-aeb1-ba6ce7fd3ea3.webp',
 };
-let mgArtLoaded = false;
+const MG_GM = {}; // campaign -> its Game Master's name
+const mgAsked = new Set();
 function loadMyGamesArt() {
-  if (mgArtLoaded) return;
-  mgArtLoaded = true;
-  fetch(WORKER + '/content/public-list')
-    .then((r) => r.json())
-    .then((d) => {
-      (d.campaigns || []).forEach((c) => { if (c.bannerUrl && !MG_ART[c.slug]) MG_ART[c.slug] = c.bannerUrl; });
-      renderMyGames();
-    })
-    .catch(() => {});
+  const slugs = [...new Set(myGames.map((g) => String(g.key).split('::')[0]))].filter((slug) => !mgAsked.has(slug));
+  if (!slugs.length) return;
+  slugs.forEach((slug) => mgAsked.add(slug));
+  const get = (path) => fetch(WORKER + path).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  Promise.all(slugs.map((slug) => get('/content/public?slug=' + encodeURIComponent(slug)))).then(async (found) => {
+    const byGm = {};
+    found.forEach((c, n) => {
+      if (!c) return;
+      if (c.bannerUrl) MG_ART[slugs[n]] = c.bannerUrl;
+      // A campaign that names no Game Master is Ash's own.
+      if (c.gm === undefined) MG_GM[slugs[n]] = 'Ash';
+      else if (c.gm) byGm[slugs[n]] = c.gm;
+    });
+    renderMyGames();
+    if (!Object.keys(byGm).length) return;
+    const home = await get('/home/public');
+    ((home && home.gms) || []).forEach((m) => Object.keys(byGm).forEach((slug) => { if (byGm[slug] === m.slug) MG_GM[slug] = m.name; }));
+    renderMyGames();
+  });
 }
 
 function mgIn(ts) {
@@ -608,6 +620,7 @@ function renderMyGames() {
   loadMyGamesArt();
   myGames.forEach((g) => {
     const slug = String(g.key).split('::')[0];
+    const gmName = MG_GM[slug] || 'your Game Master';
     const [campaign, group] = String(g.title).split(' \u00B7 ');
     const card = mgEl('div', 'mg-card');
 
@@ -629,16 +642,16 @@ function renderMyGames() {
       const kind = s.skipped ? (s.skippedBy === 'admin' ? 'by-ash' : 'skipped') : 'playing';
       const box = mgEl('div', 'mg-session ' + kind);
       box.appendChild(mgEl('div', 'mg-when', mgWhen(s.ts)));
-      box.appendChild(mgEl('div', 'mg-state', s.skipped ? (s.skippedBy === 'admin' ? 'Skipped by Ash' : 'You skipped this one') : 'You are playing'));
+      box.appendChild(mgEl('div', 'mg-state', s.skipped ? (s.skippedBy === 'admin' ? 'Skipped by ' + gmName : 'You skipped this one') : 'You are playing'));
       if (s.canChange) {
         const btn = mgEl('button', 'mg-btn', s.skipped ? 'Undo skip' : 'Skip this session');
         btn.type = 'button';
         btn.addEventListener('click', () => setSkip(g, s, !s.skipped, btn));
         box.appendChild(btn);
       } else if (s.skippedBy === 'admin') {
-        box.appendChild(mgEl('div', 'mg-note', 'Message Ash to change this.'));
+        box.appendChild(mgEl('div', 'mg-note', 'Message ' + gmName + ' to change this.'));
       } else {
-        box.appendChild(mgEl('div', 'mg-note', 'Under 1 hour away. Message Ash to change it.'));
+        box.appendChild(mgEl('div', 'mg-note', 'Under 1 hour away. Message ' + gmName + ' to change it.'));
       }
       sessions.appendChild(box);
     });

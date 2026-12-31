@@ -57,6 +57,8 @@ var AshReviews = (function () {
 
   function renderDmProfile(container, opts) {
     var local = { editing: false, thanks: false, review: null, deleted: false, confirmingDelete: false, notice: '' };
+    // Every review is public (Ash's choice, Dec 31 2026). One a player had already kept private stays
+    // private until they edit it, and the note under the form tells them it will show.
     var form = { rating: 0, tags: [], comment: '', show: true };
     // A star or quality tapped in the review email arrives as ?stars=4 or ?tag=Sets%20the%20mood.
     try {
@@ -132,7 +134,7 @@ var AshReviews = (function () {
         edit.type = 'button';
         edit.addEventListener('click', function () {
           local.editing = true; local.thanks = false;
-          form = { rating: review.rating, tags: (review.tags || []).slice(), comment: review.comment || '', show: review.show !== false };
+          form = { rating: review.rating, tags: (review.tags || []).slice(), comment: review.comment || '', show: true };
           draw();
         });
         var actions = el('div', 'rv-actions');
@@ -278,15 +280,6 @@ var AshReviews = (function () {
       section.appendChild(ta);
       section.appendChild(count);
 
-      var showRow = el('label', 'rv-show');
-      var cb = document.createElement('input');
-      cb.type = 'checkbox';
-      cb.checked = form.show;
-      cb.addEventListener('change', function () { form.show = cb.checked; });
-      showRow.appendChild(cb);
-      showRow.appendChild(el('span', null, 'Show my review on ' + dmName + '’s website, with my name and picture'));
-      section.appendChild(showRow);
-
       var foot = el('div', 'rv-foot');
       var send = el('button', 'btn btn-primary', local.editing ? 'Save changes' : 'Send review');
       send.type = 'button';
@@ -300,7 +293,7 @@ var AshReviews = (function () {
       }
       foot.appendChild(status);
       section.appendChild(foot);
-      section.appendChild(el('p', 'rv-note', 'Your review always goes to ' + dmName + '. If the box above is ticked, it also appears on ' + dmName + '’s website. Untick it to keep it private.'));
+      section.appendChild(el('p', 'rv-note', 'Your review will be public: it appears on ' + dmName + '’s page with your name and picture.'));
 
       // Stars, at least one quality and a few words are all needed before it can be sent.
       function sync() { send.disabled = !form.rating || !form.tags.length || !form.comment.trim(); }
